@@ -153,13 +153,9 @@
   <div class="card">
     <h3>🎲 Gerar sorteio (gravado no navegador)</h3>
     <p style="color:#c7cedd; font-size:0.9rem; margin-top:0;">
-      Sorteia, grava e sobe tudo sem sair daqui: clique em "Gravar e sortear",
-      escolha "esta aba" quando o navegador pedir pra compartilhar a tela, e o
-      sorteio roda sozinho entre os números já <b>confirmados/pagos</b> (usa o
-      gerador aleatório criptográfico do próprio navegador). No final, você
-      pode baixar o vídeo ou já enviar direto pro Drive e aplicar o resultado.
-      Funciona só em navegador de computador (Chrome/Edge) — celular não
-      permite gravar a própria tela dessa forma.
+      Sorteia só entre números <b>confirmados/pagos</b>, grava a tela e já sobe
+      o vídeo pro Drive. Só em computador (Chrome/Edge) — celular não grava a
+      própria tela.
     </p>
     <div style="display:flex; gap:8px; margin-bottom:10px;">
       <button class="btn btn-secundario" id="btnCarregarElegiveis">Carregar números elegíveis</button>
@@ -228,18 +224,13 @@
     <hr style="border-color:#2a3550; margin:16px 0;">
     <label>Link do vídeo do sorteio (Google Drive)</label>
     <p style="color:#c7cedd; font-size:0.85rem; margin-top:0;">
-      Grave a tela do sorteio (app de terceiro conferindo contra a Loteria Federal
-      ou outro resultado público), suba o vídeo manualmente no Drive, compartilhe
-      "qualquer pessoa com o link pode visualizar" e cole o link aqui. O botão
-      "🎥 Assistir ao sorteio" só aparece na página pública depois que esse campo
-      estiver preenchido — enquanto estiver vazio, ninguém vê o botão.
+      Suba o vídeo no Drive (link "qualquer pessoa pode visualizar") e cole aqui.
+      O botão "🎥 Assistir ao sorteio" só aparece na página pública depois disso.
     </p>
     <input type="text" id="campoVideoSorteioUrl" placeholder="https://drive.google.com/file/d/.../view">
     <label style="margin-top:10px;">Descrição do sorteio (opcional, aparece junto do vídeo)</label>
     <p style="color:#c7cedd; font-size:0.85rem; margin-top:0;">
-      Conte como foi, principalmente se precisou rodar mais de uma vez — ex.: "O
-      primeiro número sorteado foi o 58, mas ninguém tinha comprado ele. Rodamos
-      de novo e saiu o 37, que estava vendido — foi esse o vencedor."
+      Conte como foi, principalmente se precisou rodar mais de uma vez.
     </p>
     <textarea id="campoVideoSorteioDescricao" rows="4" placeholder="Descreva como foi o sorteio..." style="width:100%; padding:10px 12px; border-radius:8px; border:1px solid var(--borda); background:var(--card-2); color:var(--texto); font-family:inherit; font-size:inherit; resize:vertical; box-sizing:border-box;"></textarea>
     <div style="display:flex; gap:8px; margin-top:12px;">
@@ -250,11 +241,8 @@
     <hr style="border-color:#2a3550; margin:16px 0;">
     <label>Mensagem de agradecimento (opcional, mais pessoal)</label>
     <p style="color:#c7cedd; font-size:0.85rem; margin-top:0;">
-      Além do agradecimento padrão que já aparece sempre, você pode escrever
-      um recado específico dessa campanha — algo mais pessoal, contando como
-      foi, agradecendo do seu jeito. Aparece no popup do vencedor e também
-      sempre que alguém clicar em "Ver prêmio" na página pública. Deixe em
-      branco pra não mostrar nada extra.
+      Um recado mais pessoal, além do agradecimento padrão. Aparece no popup do
+      vencedor e em "Ver prêmio". Deixe em branco pra não mostrar nada extra.
     </p>
     <textarea id="campoMensagemVencedor" rows="4" placeholder="Ex.: Muito obrigado de coração a todos que participaram..." style="width:100%; padding:10px 12px; border-radius:8px; border:1px solid var(--borda); background:var(--card-2); color:var(--texto); font-family:inherit; font-size:inherit; resize:vertical; box-sizing:border-box;"></textarea>
     <div style="display:flex; gap:8px; margin-top:12px;">
@@ -322,10 +310,8 @@
   <div class="card" style="border-color:var(--erro);">
     <h3 style="color:#fca5a5;">🔄 Reiniciar para uma campanha nova</h3>
     <p style="color:#c7cedd; font-size:0.9rem;">
-      Pra reaproveitar esse mesmo sistema numa rifa futura. Isso <b>arquiva</b> (não apaga)
-      todos os números e vendas desta campanha numa aba separada da planilha, zera a grade
-      de números, limpa produto/Pix/história/vencedor, e <b>derruba o PIN pro inicial</b> —
-      o próximo acesso ao painel vai pedir pra trocar o PIN de novo, igual da primeira vez.
+      <b>Arquiva</b> (não apaga) os números e vendas desta campanha, zera a grade,
+      limpa produto/Pix/história/vencedor e <b>derruba o PIN pro inicial</b>.
     </p>
     <label>Quantidade inicial de números da campanha nova</label>
     <input type="text" id="reiniciarQuantidade" placeholder="100" style="max-width:120px;">
@@ -338,10 +324,8 @@
   <div class="card">
     <h3>📂 Campanhas arquivadas</h3>
     <p style="color:#c7cedd; font-size:0.9rem;">
-      Toda vez que você clica em "Reiniciar tudo" acima, a campanha anterior não é apagada —
-      fica guardada aqui. Se alguma dessas campanhas antigas não precisa mais ficar ocupando
-      espaço no Drive, apague só ela (a planilha de vendas dela + a pasta de comprovantes e
-      backups dela), sem mexer nas outras nem na campanha atual.
+      A campanha anterior fica guardada aqui depois de "Reiniciar tudo". Pra liberar espaço,
+      apague só a que não precisa mais, sem mexer nas outras.
     </p>
     <div id="listaCampanhasArquivadas"><p class="vazio">Carregando…</p></div>
   </div>
@@ -349,12 +333,9 @@
   <div class="card" style="border-color:var(--erro);">
     <h3 style="color:#fca5a5;">🗑️ Apagar tudo e zerar do absoluto zero</h3>
     <p style="color:#c7cedd; font-size:0.9rem;">
-      Mais forte que "Reiniciar para uma campanha nova": aquele <b>arquiva</b> o histórico
-      (mantém as pastas antigas no Drive e a aba de arquivo na planilha). Este aqui
-      <b>apaga de vez</b> — manda TODAS as pastas de comprovantes e de backup JSON de
-      TODAS as campanhas pra lixeira do Drive, apaga as abas de arquivo e o histórico de
-      sorteios da planilha, e começa como se o sistema nunca tivesse sido usado. Use só se
-      quiser mesmo perder todo o histórico (ex.: testes antigos, campanha cancelada).
+      Mais forte que "Reiniciar": isto <b>apaga de vez</b> todo o histórico de
+      TODAS as campanhas (pastas do Drive, abas de arquivo, sorteios). Use só se
+      quiser mesmo perder tudo.
     </p>
     <label>Quantidade inicial de números</label>
     <input type="text" id="apagarQuantidade" placeholder="100" style="max-width:120px;">

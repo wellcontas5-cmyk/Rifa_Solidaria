@@ -9,6 +9,15 @@ var estado = {
   minutosReserva: 30
 };
 
+// mesma máscara (DD) DDDDD-DDDD do site público — ver formatarTelefone em src/app.js
+function formatarTelefone(v) {
+  var d = (v || '').replace(/\D/g, '').slice(0, 11);
+  if (d.length <= 2) return d.length ? '(' + d : '';
+  if (d.length <= 6) return '(' + d.slice(0, 2) + ') ' + d.slice(2);
+  if (d.length <= 10) return '(' + d.slice(0, 2) + ') ' + d.slice(2, 6) + '-' + d.slice(6);
+  return '(' + d.slice(0, 2) + ') ' + d.slice(2, 7) + '-' + d.slice(7);
+}
+
 async function chamarGas(payload) {
   payload.adminToken = estado.adminToken;
   var resp = await fetch(URL_GAS, { method: 'POST', body: JSON.stringify(payload), redirect: 'follow' });
@@ -211,7 +220,9 @@ function preencherFormularioConfig(cfg) {
   Object.keys(MAPA_CAMPOS_CONFIG).forEach(function (idCampo) {
     var chave = MAPA_CAMPOS_CONFIG[idCampo];
     var el = document.getElementById(idCampo);
-    if (el && cfg[chave] !== undefined) el.value = cfg[chave];
+    if (el && cfg[chave] !== undefined) {
+      el.value = idCampo === 'cfgContatoWhatsapp' ? formatarTelefone(cfg[chave]) : cfg[chave];
+    }
   });
   // sincroniza o destaque visual da grade de fotos com o valor que acabou de
   // ser carregado da Config (carregarManifestoFotos já rodou antes e marcou
@@ -292,6 +303,10 @@ Object.keys(MAPA_CAMPOS_CONFIG).forEach(function (idCampo) {
   // confiável em todo navegador — 'change' cobre os dois casos
   var usaChange = el.tagName === 'SELECT' || el.type === 'hidden';
   el.addEventListener(usaChange ? 'change' : 'input', agendarSalvarConfigAutomatico);
+});
+
+document.getElementById('cfgContatoWhatsapp').addEventListener('input', function (ev) {
+  ev.target.value = formatarTelefone(ev.target.value);
 });
 
 document.getElementById('btnReiniciarCampanha').addEventListener('click', async function () {

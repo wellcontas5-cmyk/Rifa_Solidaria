@@ -92,6 +92,17 @@ function escaparHtml(v) {
   return (v || '').toString().replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
+// máscara (DD) DDDDD-DDDD (ou DDDD-DDDD pra fixo) aplicada no onInput do
+// campo de telefone — sempre a partir só dos dígitos, pra funcionar digitando
+// ou colando, com ou sem formatação prévia
+function formatarTelefone(v) {
+  var d = (v || '').replace(/\D/g, '').slice(0, 11);
+  if (d.length <= 2) return d.length ? '(' + d : '';
+  if (d.length <= 6) return '(' + d.slice(0, 2) + ') ' + d.slice(2);
+  if (d.length <= 10) return '(' + d.slice(0, 2) + ') ' + d.slice(2, 6) + '-' + d.slice(6);
+  return '(' + d.slice(0, 2) + ') ' + d.slice(2, 7) + '-' + d.slice(7);
+}
+
 function formatarMoeda(v) {
   return 'R$ ' + Number(v).toFixed(2).replace('.', ',');
 }
@@ -553,7 +564,7 @@ function abrirModalPix(numeroReferencia) {
     '<label>Seu nome</label>' +
     '<input type="text" id="campoNomePix" placeholder="Nome completo" value="' + escaparAtributo(estado.nomeComprador) + '">' +
     '<label>Telefone de contato (com DDD)</label>' +
-    '<input type="tel" id="campoTelefonePix" placeholder="(00) 00000-0000" value="' + escaparAtributo(estado.telefoneComprador) + '">' +
+    '<input type="tel" id="campoTelefonePix" placeholder="(00) 00000-0000" value="' + escaparAtributo(formatarTelefone(estado.telefoneComprador)) + '">' +
     '<label style="display:flex; align-items:center; gap:8px; margin-top:10px; cursor:pointer;">' +
     '<input type="checkbox" id="campoEhWhatsappPix" ' + (estado.ehWhatsappComprador !== false ? 'checked' : '') + ' style="width:auto; margin:0;"> ' +
     'Esse número é WhatsApp' +
@@ -583,6 +594,10 @@ function abrirModalPix(numeroReferencia) {
     : '');
 
   if (tsReserva) iniciarContadorReserva(tsReserva + minutosPrazo * 60 * 1000, 'infoReservaTimer', tsReserva);
+
+  document.getElementById('campoTelefonePix').addEventListener('input', function (ev) {
+    ev.target.value = formatarTelefone(ev.target.value);
+  });
 
   document.getElementById('btnCopiarPix').addEventListener('click', function () {
     navigator.clipboard.writeText(c.pix_chave || '').then(function () {

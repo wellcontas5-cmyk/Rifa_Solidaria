@@ -111,10 +111,31 @@ function formatarMoeda(v) {
 // CARREGAMENTO
 // ───────────────────────────
 
+function formatarDataHoraPublicacao(iso) {
+  if (!iso) return '';
+  var d = new Date(iso);
+  if (isNaN(d.getTime())) return '';
+  return d.toLocaleDateString('pt-BR') + ' às ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+}
+
 async function carregarConfig() {
   var r = await chamarGas({ acao: 'rifaGetConfig' });
   if (!r.ok) { alert('Não foi possível carregar a rifa. Tente recarregar a página.'); return; }
   estado.config = r;
+  // "fora do ar" cobre inclusive antes do primeiríssimo "Publicar" — sem
+  // publicado = true o conteúdo (produto, Pix, história) vem todo vazio,
+  // então mostrar a grade normal seria só uma tela quebrada, não uma opção real
+  if (r.publicado !== true && r.publicado !== 'true') {
+    document.querySelector('.topo').style.display = 'none';
+    document.querySelector('.container').style.display = 'none';
+    document.getElementById('telaForaDoAr').style.display = 'block';
+    return;
+  }
+  var rodapePub = document.getElementById('publicadoEmRodape');
+  if (rodapePub) {
+    var dataHora = formatarDataHoraPublicacao(r.publicado_em);
+    rodapePub.textContent = dataHora ? 'Publicado em ' + dataHora : '';
+  }
   renderizarCabecalho();
 }
 
@@ -500,6 +521,7 @@ async function confirmarReserva(abrirPixDepois, btnClicado) {
     estado.nomeComprador = '';
     estado.telefoneComprador = '';
     estado.ehWhatsappComprador = true;
+    estado.nomePublicoComprador = true;
     // os números já estão reservados no servidor — tira da seleção local pra
     // não correr o risco de reservar de novo (o próprio usuário) se "Continuar"
     // for clicado outra vez, e some a barra flutuante durante o passo do Pix
@@ -570,7 +592,7 @@ function abrirModalPix(numeroReferencia) {
     'Esse número é WhatsApp' +
     '</label>' +
     '<label style="display:flex; align-items:center; gap:8px; margin-top:6px; cursor:pointer;">' +
-    '<input type="checkbox" id="campoNomePublicoPix" ' + (estado.nomePublicoComprador ? 'checked' : '') + ' style="width:auto; margin:0;"> ' +
+    '<input type="checkbox" id="campoNomePublicoPix" ' + (estado.nomePublicoComprador !== false ? 'checked' : '') + ' style="width:auto; margin:0;"> ' +
     'Autorizo meu nome a aparecer' +
     '</label>' +
     '<p>Pague <b>' + formatarMoeda(valor) + '</b> via Pix e envie o comprovante abaixo:</p>' +
@@ -849,6 +871,7 @@ document.getElementById('btnFecharLightbox').addEventListener('click', fecharLig
 
 (async function iniciar() {
   await carregarConfig();
+  if (!estado.config || (estado.config.publicado !== true && estado.config.publicado !== 'true')) return;
   await carregarGrade();
   renderizarBarra();
   // atualização "em tempo real" — repolling a cada 6s

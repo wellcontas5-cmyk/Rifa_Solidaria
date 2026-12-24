@@ -259,8 +259,9 @@
   <div class="card">
     <h3>✏️ Editar conteúdo da campanha</h3>
     <p style="color:#c7cedd; font-size:0.9rem; margin-top:0;">
-      Tudo aqui já reflete sozinho na página pública assim que você salvar —
-      não precisa editar a planilha na mão.
+      Tudo aqui já salva sozinho como rascunho — não precisa editar a planilha
+      na mão. Mas só aparece pra quem acessa o link depois que você clicar em
+      "Publicar", lá embaixo.
     </p>
 
     <label>Título da rifa</label>
@@ -309,6 +310,10 @@
 
     <button class="btn btn-primario" id="btnSalvarConfig" style="margin-top:16px; width:100%;">Salvar conteúdo</button>
     <div id="avisoConfig" style="margin-top:10px; font-size:0.85rem;"></div>
+    <hr style="border-color:#2a3550; margin:18px 0 14px;">
+    <div id="statusPublicacao" style="font-size:0.85rem; color:#8a93a8; margin-bottom:10px;">Carregando…</div>
+    <button class="btn btn-primario" id="btnPublicar" style="width:100%;">📤 Publicar</button>
+    <div id="avisoPublicar" style="margin-top:10px; font-size:0.85rem;"></div>
   </div>
 
   <div class="card" style="border-color:var(--erro);">

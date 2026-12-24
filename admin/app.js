@@ -208,8 +208,11 @@ document.getElementById('btnEntrar').addEventListener('click', async function ()
     if (!cfg.ok) { erroEl.textContent = 'Token inválido.'; btn.disabled = false; btn.textContent = original; return; }
     estado.valorNumero = Number(cfg.valor_numero) || 15;
     estado.minutosReserva = Number(cfg.tempo_reserva_minutos) || 30;
+    estado.publicado = cfg.publicado === true || cfg.publicado === 'true';
+    estado.publicadoEm = cfg.publicado_em || '';
     await carregarManifestoFotos();
     preencherFormularioConfig(cfg);
+    atualizarStatusPublicacao();
     localStorage.setItem('rifa_admin_token', token);
     document.getElementById('telaLogin').style.display = 'none';
     document.getElementById('telaPainel').style.display = 'block';
@@ -313,6 +316,59 @@ function preencherFormularioConfig(cfg) {
     '📋 Campanha ' + numero + (cfg.campanha_pasta_atual ? ' — pasta "' + cfg.campanha_pasta_atual + '"' : '');
 }
 
+function formatarDataHora(iso) {
+  if (!iso) return '';
+  var d = new Date(iso);
+  if (isNaN(d.getTime())) return '';
+  return d.toLocaleDateString('pt-BR') + ' às ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+}
+
+// Reflete `estado.publicado`/`estado.publicadoEm` no texto de status e no
+// botão — o mesmo botão vira "Publicar" (verde) ou "Tirar do ar" (vermelho)
+// dependendo se a rifa está no ar agora, sem precisar de dois botões.
+function atualizarStatusPublicacao() {
+  var statusEl = document.getElementById('statusPublicacao');
+  var btn = document.getElementById('btnPublicar');
+  if (estado.publicado) {
+    statusEl.innerHTML = '🟢 <b>No ar</b> — publicado em ' + (formatarDataHora(estado.publicadoEm) || '—');
+    btn.className = 'btn btn-erro';
+    btn.textContent = '🔴 Tirar do ar';
+  } else {
+    statusEl.innerHTML = '⚪ <b>Fora do ar</b>' + (estado.publicadoEm ? ' — última publicação: ' + formatarDataHora(estado.publicadoEm) : ' — nunca publicado');
+    btn.className = 'btn btn-primario';
+    btn.textContent = '📤 Publicar';
+  }
+}
+
+document.getElementById('btnPublicar').addEventListener('click', async function () {
+  var avisoEl = document.getElementById('avisoPublicar');
+  avisoEl.textContent = '';
+  var btn = this;
+
+  if (estado.publicado) {
+    if (!confirm('Tirar a rifa do ar? Quem acessar o link vai ver uma tela de "fora do ar" até você publicar de novo. Nada é apagado — o rascunho e a última versão publicada continuam salvos.')) return;
+    await comSpinner(btn, 'Tirando do ar…', async function () {
+      var r = await chamarGas({ acao: 'rifaAdminDespublicar' });
+      if (!r.ok) { avisoEl.style.color = '#fca5a5'; avisoEl.textContent = r.erro || 'Erro ao tirar do ar.'; return; }
+      estado.publicado = false;
+      atualizarStatusPublicacao();
+      avisoEl.style.color = '#22c55e';
+      avisoEl.textContent = 'Fora do ar. O link agora mostra que a rifa está indisponível.';
+    });
+  } else {
+    if (!confirm('Publicar o conteúdo atual? Tudo que está salvo como rascunho agora (título, produto, Pix, história, etc.) vai aparecer pra quem acessar o link.')) return;
+    await comSpinner(btn, 'Publicando…', async function () {
+      var r = await chamarGas({ acao: 'rifaAdminPublicarConteudo' });
+      if (!r.ok) { avisoEl.style.color = '#fca5a5'; avisoEl.textContent = r.erro || 'Erro ao publicar.'; return; }
+      estado.publicado = true;
+      estado.publicadoEm = r.publicadoEm || new Date().toISOString();
+      atualizarStatusPublicacao();
+      avisoEl.style.color = '#22c55e';
+      avisoEl.textContent = 'Publicado! Já está no ar pra quem acessar o link.';
+    });
+  }
+});
+
 // espera a pessoa parar de digitar por `atraso`ms antes de rodar `fn` — sem
 // isso, salvar a cada tecla digitada manda uma chamada ao GAS por letra
 function debounce(fn, atraso) {
@@ -349,8 +405,8 @@ async function salvarConfig(automatico) {
       estado.valorNumero = Number(payload.valor_numero) || estado.valorNumero;
       avisoEl.style.color = '#22c55e';
       avisoEl.textContent = automatico
-        ? 'Salvo automaticamente ✓'
-        : 'Salvo! A página pública já reflete em poucos segundos.';
+        ? 'Salvo como rascunho ✓'
+        : 'Salvo como rascunho! Clique em "Publicar" pra refletir na página pública.';
     }
   } catch (e) {
     avisoEl.style.color = '#fca5a5';

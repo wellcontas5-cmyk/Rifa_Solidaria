@@ -441,7 +441,15 @@ document.getElementById('btnSalvarConfig').addEventListener('click', function ()
 var timerConfigAutomatico = null;
 function agendarSalvarConfigAutomatico() {
   clearTimeout(timerConfigAutomatico);
-  timerConfigAutomatico = setTimeout(function () { salvarConfig(true); }, 1200);
+  timerConfigAutomatico = setTimeout(function () {
+    // zera ANTES de salvar, não depois — sem isso a variável fica com o id
+    // do timer já disparado (não nulo, mesmo inválido) até a próxima edição,
+    // e o listener de 'pagehide' lá embaixo interpretaria qualquer saída da
+    // página nesse meio-tempo como "ainda tem autosave pendente", disparando
+    // um fetch duplicado com os mesmos dados que acabaram de ser salvos
+    timerConfigAutomatico = null;
+    salvarConfig(true);
+  }, 1200);
 }
 Object.keys(MAPA_CAMPOS_CONFIG).forEach(function (idCampo) {
   var el = document.getElementById(idCampo);
@@ -451,6 +459,29 @@ Object.keys(MAPA_CAMPOS_CONFIG).forEach(function (idCampo) {
   // confiável em todo navegador — 'change' cobre os dois casos
   var usaChange = el.tagName === 'SELECT' || el.type === 'hidden';
   el.addEventListener(usaChange ? 'change' : 'input', agendarSalvarConfigAutomatico);
+});
+
+// Rede de segurança: se a pessoa der F5/fechar a aba ANTES dos 1,2s do
+// autosave passarem, o setTimeout pendente nunca dispara e a última letra
+// digitada se perde — fica valendo só o que foi salvo na pausa anterior.
+// 'pagehide' dispara exatamente nesse momento (recarregar, fechar, navegar
+// pra outro link); se ainda houver um autosave pendente, cancela o timer e
+// manda o payload na hora com `keepalive: true`, que faz o navegador
+// terminar a requisição mesmo com a página já saindo (sem isso, um fetch
+// comum é abortado junto com a navegação).
+window.addEventListener('pagehide', function () {
+  if (!timerConfigAutomatico) return;
+  clearTimeout(timerConfigAutomatico);
+  timerConfigAutomatico = null;
+  var payload = { acao: 'rifaAdminAtualizarConfig', adminToken: estado.adminToken };
+  Object.keys(MAPA_CAMPOS_CONFIG).forEach(function (idCampo) {
+    var chave = MAPA_CAMPOS_CONFIG[idCampo];
+    var el = document.getElementById(idCampo);
+    payload[chave] = el ? el.value.trim() : '';
+  });
+  try {
+    fetch(URL_GAS, { method: 'POST', body: JSON.stringify(payload), keepalive: true });
+  } catch (e) { /* melhor esforço — não há como mostrar erro, a página já saiu */ }
 });
 
 document.getElementById('cfgContatoWhatsapp').addEventListener('input', function (ev) {

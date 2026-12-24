@@ -357,6 +357,12 @@
   </div>
 </div>
 
-<script src="app.js"></script>
+<!-- ?v= força o navegador a buscar a versão nova sempre que o arquivo muda —
+     sem isso, o cache do navegador pode manter uma versão antiga do app.js
+     mesmo depois de um F5 normal (achado em 2026-12-24: botão Publicar/Tirar
+     do ar com texto/cor trocados porque o navegador tinha o JS velho). Bump
+     este número toda vez que mexer em algo que o usuário precisa ver refletido
+     na hora. -->
+<script src="app.js?v=4"></script>
 </body>
 </html>

@@ -403,23 +403,37 @@ function abrirModalDados() {
     ' minutos. Dentro desse prazo, clique neles de novo (aparecem verdes) pra preencher nome, ' +
     'telefone e enviar o comprovante — pode ser agora ou mais tarde. Se o prazo passar sem o ' +
     'comprovante, eles voltam a ficar disponíveis para outras pessoas.</div>' +
-    '<div style="margin-top:16px; display:flex; gap:10px; justify-content:flex-end;">' +
+    '<div style="margin-top:16px; display:flex; flex-wrap:wrap; gap:10px; justify-content:flex-end;">' +
     '<button class="btn btn-secundario" id="btnCancelarModal">Cancelar</button>' +
+    '<button class="btn btn-secundario" id="btnReservarDepois">Reservar e preencher depois</button>' +
     '<button class="btn btn-primario" id="btnReservar">Reservar agora</button>' +
     '</div>';
 
   document.getElementById('btnCancelarModal').addEventListener('click', fecharModal);
-  document.getElementById('btnReservar').addEventListener('click', confirmarReserva);
+  // os dois botões fazem exatamente a mesma reserva no servidor (sem pedir
+  // nome/telefone) — a única diferença é o que acontece DEPOIS de reservar:
+  // "Reservar agora" já leva direto pro passo do Pix/comprovante; "Reservar
+  // e preencher depois" só trava o número e fecha, igual clicar "Enviar
+  // depois" no passo 2 — pra quem só quer garantir o número rápido e
+  // preencher os dados com calma, sem sentir que "tem que fazer tudo agora".
+  document.getElementById('btnReservar').addEventListener('click', function () { confirmarReserva(true, this); });
+  document.getElementById('btnReservarDepois').addEventListener('click', function () { confirmarReserva(false, this); });
   abrirOverlay();
 }
 
-async function confirmarReserva() {
+async function confirmarReserva(abrirPixDepois, btnClicado) {
   var erroEl = document.getElementById('erroModal');
   erroEl.style.display = 'none';
 
-  var btn = document.getElementById('btnReservar');
-  btn.disabled = true;
-  btn.innerHTML = '<span class="spinner"></span> Reservando…';
+  var btnReservar = document.getElementById('btnReservar');
+  var btnReservarDepois = document.getElementById('btnReservarDepois');
+  var textoOriginalClicado = btnClicado.textContent;
+  // desabilita os dois botões (não só o clicado) — sem isso dava pra clicar
+  // no outro botão enquanto a primeira chamada ainda está em andamento,
+  // disparando uma segunda reserva dos mesmos números em paralelo
+  btnReservar.disabled = true;
+  btnReservarDepois.disabled = true;
+  btnClicado.innerHTML = '<span class="spinner"></span> Reservando…';
 
   try {
     // nome/telefone/WhatsApp ficam em branco por enquanto — a pessoa preenche
@@ -428,8 +442,9 @@ async function confirmarReserva() {
     if (!r.ok) {
       erroEl.textContent = r.erro || 'Não foi possível reservar. Atualize a página e tente de novo.';
       erroEl.style.display = 'block';
-      btn.disabled = false;
-      btn.textContent = 'Reservar agora';
+      btnReservar.disabled = false;
+      btnReservarDepois.disabled = false;
+      btnClicado.textContent = textoOriginalClicado;
       // sem isso, um número que outra pessoa acabou de pegar continuava
       // marcado como "selecionado" (verde, como se fosse seu) pra sempre —
       // já que statusVisual() prioriza estado.selecionados sobre o status real
@@ -449,13 +464,20 @@ async function confirmarReserva() {
     estado.numerosReservados = estado.selecionados.slice();
     registrarMeusNumeros(estado.numerosReservados, '', '', true);
     estado.selecionados = [];
-    renderizarBarra();
-    abrirModalPix();
+    if (abrirPixDepois) {
+      renderizarBarra();
+      abrirModalPix();
+    } else {
+      fecharModal();
+      await carregarGrade();
+      renderizarBarra();
+    }
   } catch (e) {
     erroEl.textContent = 'Erro de conexão. Verifique sua internet e tente de novo.';
     erroEl.style.display = 'block';
-    btn.disabled = false;
-    btn.textContent = 'Reservar agora';
+    btnReservar.disabled = false;
+    btnReservarDepois.disabled = false;
+    btnClicado.textContent = textoOriginalClicado;
   }
 }
 
@@ -495,6 +517,11 @@ function abrirModalPix() {
     '<div style="margin-top:16px; display:flex; gap:10px; justify-content:flex-end;">' +
     '<button class="btn btn-secundario" id="btnFecharDepois">Enviar depois</button>' +
     '<button class="btn btn-primario" id="btnEnviarComprovante" disabled>Enviar comprovante</button>' +
+    '</div>' +
+    '<div style="text-align:center; margin-top:10px;">' +
+    '<button type="button" id="btnCancelarReservaPropria" style="background:none; border:none; color:#f87171; text-decoration:underline; cursor:pointer; font-size:0.85rem; padding:4px;">' +
+    'Não quero mais esse número — cancelar e escolher outro' +
+    '</button>' +
     '</div>';
 
   document.getElementById('btnCopiarPix').addEventListener('click', function () {
@@ -538,7 +565,40 @@ function abrirModalPix() {
     carregarGrade();
   });
   document.getElementById('btnEnviarComprovante').addEventListener('click', enviarComprovante);
+  document.getElementById('btnCancelarReservaPropria').addEventListener('click', cancelarReservaEEscolherOutro);
   abrirOverlay();
+}
+
+// Desiste da reserva ANTES de mandar o comprovante — libera o(s) número(s)
+// na hora pra qualquer pessoa (inclusive quem está cancelando) escolher
+// outro. Só funciona enquanto o status ainda é 'reservado' (sem comprovante
+// enviado) — o backend (rifaCancelarReservaPropria) recusa depois disso, e
+// aí é preciso falar com quem organiza a rifa. Cancela todos os números do
+// lote de uma vez (foram reservados juntos) — se algum já tiver avançado de
+// status em outra aba/dispositivo nesse meio-tempo, essa chamada específica
+// falha silenciosamente pra ELE, mas carregarGrade() no final sempre mostra
+// o estado real, então nada fica "fantasma" na tela.
+async function cancelarReservaEEscolherOutro() {
+  if (!confirm('Cancelar a reserva do(s) número(s) ' + estado.numerosReservados.join(', ') + ' e deixá-lo(s) livre(s) pra escolher outro(s)?')) return;
+
+  var btn = document.getElementById('btnCancelarReservaPropria');
+  btn.disabled = true;
+  btn.textContent = 'Cancelando…';
+
+  try {
+    await Promise.all(estado.numerosReservados.map(function (n) {
+      return chamarGas({ acao: 'rifaCancelarReservaPropria', numero: n });
+    }));
+  } catch (e) {
+    // mesmo se a rede falhar numa das chamadas, segue pro recarregamento da
+    // grade abaixo — o usuário vê o estado real (cancelado ou não) em vez de
+    // ficar preso numa mensagem de erro sem conseguir tentar de novo
+  }
+
+  fecharModal();
+  estado.numerosReservados = [];
+  await carregarGrade();
+  renderizarBarra();
 }
 
 async function enviarComprovante() {

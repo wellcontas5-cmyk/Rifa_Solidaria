@@ -15,6 +15,27 @@ async function chamarGas(payload) {
   return await resp.json();
 }
 
+// Toda ação que depende de uma chamada ao servidor (qualquer `chamarGas`)
+// precisa dar algum feedback visual de "estou rodando" — sem isso a pessoa
+// clica de novo achando que não funcionou, ou não sabe se já pode fechar a
+// aba. `comSpinner` desabilita o botão clicado e troca o texto por um
+// spinner girando + a mensagem de carregamento; ao final (sucesso OU erro)
+// restaura o texto e reabilita — exceto quando a própria ação já destrói o
+// botão (ex.: a lista é recarregada e o botão nem existe mais), caso em que
+// restaurar um botão que já sumiu do DOM não tem efeito nenhum e é inofensivo.
+async function comSpinner(btn, textoCarregando, fn) {
+  if (!btn) { return await fn(); }
+  var original = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> ' + textoCarregando;
+  try {
+    return await fn();
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = original;
+  }
+}
+
 document.getElementById('btnVerificarPin').addEventListener('click', async function () {
   var pin = document.getElementById('campoPin').value.trim();
   var erroEl = document.getElementById('erroPin');
@@ -22,15 +43,16 @@ document.getElementById('btnVerificarPin').addEventListener('click', async funct
   if (!pin) { erroEl.textContent = 'Digite o PIN.'; return; }
 
   var btn = document.getElementById('btnVerificarPin');
+  var original = btn.textContent;
   btn.disabled = true;
-  btn.textContent = 'Verificando…';
+  btn.innerHTML = '<span class="spinner"></span> Verificando…';
   try {
     var r = await fetch(URL_GAS, { method: 'POST', body: JSON.stringify({ acao: 'rifaVerificarPin', pin: pin }), redirect: 'follow' });
     var json = await r.json();
     if (!json.ok) {
       erroEl.textContent = json.erro || 'PIN incorreto.';
       btn.disabled = false;
-      btn.textContent = 'Confirmar';
+      btn.textContent = original;
       return;
     }
     document.getElementById('telaPin').style.display = 'none';
@@ -43,7 +65,7 @@ document.getElementById('btnVerificarPin').addEventListener('click', async funct
   } catch (e) {
     erroEl.textContent = 'Erro de conexão. Tente de novo.';
     btn.disabled = false;
-    btn.textContent = 'Confirmar';
+    btn.textContent = original;
   }
 });
 
@@ -61,8 +83,9 @@ document.getElementById('btnSalvarNovoPin').addEventListener('click', async func
   if (novo !== confirma) { erroEl.textContent = 'Os dois PINs não são iguais.'; return; }
 
   var btn = document.getElementById('btnSalvarNovoPin');
+  var original = btn.textContent;
   btn.disabled = true;
-  btn.textContent = 'Salvando…';
+  btn.innerHTML = '<span class="spinner"></span> Salvando…';
   try {
     var r = await fetch(URL_GAS, {
       method: 'POST',
@@ -73,7 +96,7 @@ document.getElementById('btnSalvarNovoPin').addEventListener('click', async func
     if (!json.ok) {
       erroEl.textContent = json.erro || 'Não foi possível salvar o novo PIN.';
       btn.disabled = false;
-      btn.textContent = 'Salvar novo PIN';
+      btn.textContent = original;
       return;
     }
     estado.pinAtual = '';
@@ -82,7 +105,7 @@ document.getElementById('btnSalvarNovoPin').addEventListener('click', async func
   } catch (e) {
     erroEl.textContent = 'Erro de conexão. Tente de novo.';
     btn.disabled = false;
-    btn.textContent = 'Salvar novo PIN';
+    btn.textContent = original;
   }
 });
 
@@ -92,9 +115,13 @@ document.getElementById('btnEntrar').addEventListener('click', async function ()
   erroEl.textContent = '';
   if (!token) { erroEl.textContent = 'Cole o token admin.'; return; }
   estado.adminToken = token;
+  var btn = this;
+  var original = btn.textContent;
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> Entrando…';
   try {
     var cfg = await chamarGas({ acao: 'rifaAdminGetConfig' });
-    if (!cfg.ok) { erroEl.textContent = 'Token inválido.'; return; }
+    if (!cfg.ok) { erroEl.textContent = 'Token inválido.'; btn.disabled = false; btn.textContent = original; return; }
     estado.valorNumero = Number(cfg.valor_numero) || 15;
     preencherFormularioConfig(cfg);
     localStorage.setItem('rifa_admin_token', token);
@@ -104,6 +131,8 @@ document.getElementById('btnEntrar').addEventListener('click', async function ()
     setInterval(carregarTudo, 15000);
   } catch (e) {
     erroEl.textContent = 'Erro de conexão. Tente de novo.';
+    btn.disabled = false;
+    btn.textContent = original;
   }
 });
 
@@ -162,7 +191,7 @@ async function salvarConfig(automatico) {
   var btn = document.getElementById('btnSalvarConfig');
   avisoEl.style.color = '#9aa4b8';
   avisoEl.textContent = 'Salvando…';
-  if (!automatico) { btn.disabled = true; btn.textContent = 'Salvando…'; }
+  if (!automatico) { btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Salvando…'; }
   try {
     var r = await chamarGas(payload);
     if (!r.ok) {
@@ -223,7 +252,7 @@ document.getElementById('btnReiniciarCampanha').addEventListener('click', async 
 
   var btn = document.getElementById('btnReiniciarCampanha');
   btn.disabled = true;
-  btn.textContent = 'Reiniciando…';
+  btn.innerHTML = '<span class="spinner"></span> Reiniciando…';
   try {
     var r = await chamarGas({ acao: 'rifaAdminReiniciarCampanha', quantidadeInicial: quantidade, pinConfirmacao: pin });
     if (!r.ok) {
@@ -274,7 +303,7 @@ document.getElementById('btnApagarTudo').addEventListener('click', async functio
 
   var btn = document.getElementById('btnApagarTudo');
   btn.disabled = true;
-  btn.textContent = 'Apagando…';
+  btn.innerHTML = '<span class="spinner"></span> Apagando…';
   try {
     var r = await chamarGas({ acao: 'rifaAdminApagarTudoDeVez', quantidadeInicial: quantidade, pinConfirmacao: pin });
     if (!r.ok) {
@@ -298,7 +327,50 @@ document.getElementById('btnApagarTudo').addEventListener('click', async functio
 });
 
 async function carregarTudo() {
-  await Promise.all([carregarPendentes(), carregarVendidos(), carregarTotalNumeros()]);
+  await Promise.all([carregarPendentes(), carregarVendidos(), carregarTotalNumeros(), carregarCampanhasArquivadas()]);
+}
+
+function formatarDataSimples(ts) {
+  if (!ts) return '';
+  var d = new Date(ts);
+  if (isNaN(d.getTime())) return '';
+  return d.toLocaleDateString('pt-BR');
+}
+
+async function carregarCampanhasArquivadas() {
+  var container = document.getElementById('listaCampanhasArquivadas');
+  var r = await chamarGas({ acao: 'rifaAdminListarCampanhasArquivadas' });
+  if (!r.ok) { container.innerHTML = '<p class="vazio">Erro ao carregar.</p>'; return; }
+
+  if (!r.campanhas.length) {
+    container.innerHTML = '<p class="vazio">Nenhuma campanha arquivada ainda — só aparece aqui depois do primeiro "Reiniciar tudo".</p>';
+    return;
+  }
+
+  container.innerHTML = r.campanhas.map(function (c) {
+    return (
+      '<div class="linha-reserva">' +
+      '<div>' +
+      '<b>Campanha ' + c.numeroCampanha + '</b> — "' + c.nomePasta + '"' +
+      '<br><small style="color:#8a93a8;">Arquivada em ' + formatarDataSimples(c.dataArquivamento) + '</small>' +
+      '</div>' +
+      '<div class="acoes">' +
+      '<button class="btn btn-erro" onclick="apagarCampanhaArquivada(\'' + c.nomeAbaArquivo.replace(/'/g, "\\'") + '\', this)">Apagar esta campanha</button>' +
+      '</div>' +
+      '</div>'
+    );
+  }).join('');
+}
+
+async function apagarCampanhaArquivada(nomeAbaArquivo, btn) {
+  if (!confirm('Apagar de vez a planilha e as pastas de comprovantes/backup dessa campanha arquivada? As outras campanhas e a atual não são afetadas. Isso não pode ser desfeito.')) return;
+  var pin = prompt('Digite seu PIN atual pra confirmar:');
+  if (!pin) return;
+  await comSpinner(btn, 'Apagando…', async function () {
+    var r = await chamarGas({ acao: 'rifaAdminApagarCampanhaArquivada', nomeAbaArquivo: nomeAbaArquivo, pin: pin });
+    if (!r.ok) { alert(r.erro || 'Erro ao apagar essa campanha.'); return; }
+    carregarCampanhasArquivadas();
+  });
 }
 
 async function carregarTotalNumeros() {
@@ -344,8 +416,8 @@ async function carregarPendentes() {
       (res.tsComprovante ? ' · comprovante em ' + formatarData(res.tsComprovante) : '') + '</small>' +
       '</div>' +
       '<div class="acoes">' +
-      (temComprovante ? '<button class="btn btn-primario" onclick="confirmarPagamento(' + res.numero + ')">Confirmar</button>' : '') +
-      '<button class="btn btn-erro" onclick="cancelarReserva(' + res.numero + ')">Cancelar</button>' +
+      (temComprovante ? '<button class="btn btn-primario" onclick="confirmarPagamento(' + res.numero + ', this)">Confirmar</button>' : '') +
+      '<button class="btn btn-erro" onclick="cancelarReserva(' + res.numero + ', false, this)">Cancelar</button>' +
       '</div>' +
       '</div>'
     );
@@ -375,33 +447,37 @@ async function carregarVendidos() {
       (v.tsConfirmacao ? '<br><small style="color:#8a93a8;">Confirmado em ' + formatarData(v.tsConfirmacao) + '</small>' : '') +
       '</div>' +
       '<div class="acoes">' +
-      '<button class="btn btn-secundario" onclick="reverterConfirmacao(' + v.numero + ')">Reverter</button>' +
-      '<button class="btn btn-erro" onclick="cancelarReserva(' + v.numero + ', true)">Recusar</button>' +
+      '<button class="btn btn-secundario" onclick="reverterConfirmacao(' + v.numero + ', this)">Reverter</button>' +
+      '<button class="btn btn-erro" onclick="cancelarReserva(' + v.numero + ', true, this)">Recusar</button>' +
       '</div>' +
       '</div>'
     );
   }).join('');
 }
 
-async function reverterConfirmacao(numero) {
+async function reverterConfirmacao(numero, btn) {
   if (!confirm('Reverter a confirmação do número ' + numero + '? Ele volta pra "aguardando confirmação" (o comprovante continua lá, não se perde nada) e deixa de contar como vendido.')) return;
-  var r = await chamarGas({ acao: 'rifaAdminReverterConfirmacao', numero: numero });
-  if (!r.ok) { alert(r.erro || 'Erro ao reverter.'); return; }
-  carregarTudo();
+  await comSpinner(btn, 'Revertendo…', async function () {
+    var r = await chamarGas({ acao: 'rifaAdminReverterConfirmacao', numero: numero });
+    if (!r.ok) { alert(r.erro || 'Erro ao reverter.'); return; }
+    carregarTudo();
+  });
 }
 
-async function confirmarPagamento(numero) {
+async function confirmarPagamento(numero, btn) {
   if (!confirm('Confirmar pagamento do número ' + numero + '? Isso marca como vendido definitivamente.')) return;
-  var r = await chamarGas({ acao: 'rifaAdminConfirmarPagamento', numero: numero });
-  if (!r.ok) { alert(r.erro || 'Erro ao confirmar.'); return; }
-  carregarTudo();
+  await comSpinner(btn, 'Confirmando…', async function () {
+    var r = await chamarGas({ acao: 'rifaAdminConfirmarPagamento', numero: numero });
+    if (!r.ok) { alert(r.erro || 'Erro ao confirmar.'); return; }
+    carregarTudo();
+  });
 }
 
 // ehVendido=true quando chamado a partir da lista de vendidos ("Recusar") —
 // aí o número JÁ foi pago e confirmado, então cancelar desfaz uma venda de
 // verdade e exige reconfirmar o PIN. Vindo da lista de pendentes, o número
 // nunca chegou a ser vendido — cancela direto, sem PIN, como já era antes.
-async function cancelarReserva(numero, ehVendido) {
+async function cancelarReserva(numero, ehVendido, btn) {
   var pin = '';
   if (ehVendido) {
     if (!confirm('Cancelar a VENDA CONFIRMADA do número ' + numero + '? Isso desfaz um pagamento já confirmado e libera o número pra qualquer pessoa. Essa ação pede o PIN.')) return;
@@ -410,9 +486,11 @@ async function cancelarReserva(numero, ehVendido) {
   } else {
     if (!confirm('Cancelar a reserva do número ' + numero + '? Ele volta a ficar disponível pra qualquer pessoa.')) return;
   }
-  var r = await chamarGas({ acao: 'rifaAdminCancelarReserva', numero: numero, pin: pin });
-  if (!r.ok) { alert(r.erro || 'Erro ao cancelar.'); return; }
-  carregarTudo();
+  await comSpinner(btn, 'Cancelando…', async function () {
+    var r = await chamarGas({ acao: 'rifaAdminCancelarReserva', numero: numero, pin: pin });
+    if (!r.ok) { alert(r.erro || 'Erro ao cancelar.'); return; }
+    carregarTudo();
+  });
 }
 
 document.getElementById('btnAdicionarBloco').addEventListener('click', async function () {
@@ -429,7 +507,7 @@ document.getElementById('btnAdicionarBloco').addEventListener('click', async fun
 
   var btn = document.getElementById('btnAdicionarBloco');
   btn.disabled = true;
-  btn.textContent = 'Adicionando…';
+  btn.innerHTML = '<span class="spinner"></span> Adicionando…';
   try {
     var r = await chamarGas({ acao: 'rifaAdminAdicionarBloco', quantidade: quantidade });
     if (!r.ok) {
@@ -479,17 +557,18 @@ if (!suportaGravacaoSorteio) {
 
 document.getElementById('btnCarregarElegiveis').addEventListener('click', async function () {
   var info = document.getElementById('infoElegiveis');
-  info.textContent = 'Carregando…';
-  var r = await chamarGas({ acao: 'rifaAdminListarVendidos' });
-  if (!r.ok) { info.textContent = 'Erro ao carregar os números confirmados/pagos.'; return; }
-  estadoSorteio.elegiveis = r.vendidos.map(function (v) { return { numero: v.numero, nome: v.nome }; });
-  if (estadoSorteio.elegiveis.length === 0) {
-    info.textContent = 'Nenhum número confirmado/pago ainda — ainda não dá pra sortear.';
-    document.getElementById('btnGravarSortear').disabled = true;
-  } else {
-    info.textContent = estadoSorteio.elegiveis.length + ' número(s) confirmado(s)/pago(s) elegível(eis) pro sorteio.';
-    document.getElementById('btnGravarSortear').disabled = false;
-  }
+  await comSpinner(this, 'Carregando…', async function () {
+    var r = await chamarGas({ acao: 'rifaAdminListarVendidos' });
+    if (!r.ok) { info.textContent = 'Erro ao carregar os números confirmados/pagos.'; return; }
+    estadoSorteio.elegiveis = r.vendidos.map(function (v) { return { numero: v.numero, nome: v.nome }; });
+    if (estadoSorteio.elegiveis.length === 0) {
+      info.textContent = 'Nenhum número confirmado/pago ainda — ainda não dá pra sortear.';
+      document.getElementById('btnGravarSortear').disabled = true;
+    } else {
+      info.textContent = estadoSorteio.elegiveis.length + ' número(s) confirmado(s)/pago(s) elegível(eis) pro sorteio.';
+      document.getElementById('btnGravarSortear').disabled = false;
+    }
+  });
 });
 
 // Sorteio sem viés: rejeita valores que não dividem igualmente o espaço de
@@ -774,7 +853,9 @@ document.getElementById('btnEnviarVideoSorteio').addEventListener('click', async
   if (!confirm('Marcar o número ' + estadoSorteio.numeroSorteado + ' como vencedor oficial e subir este vídeo? Isso já atualiza a página pública.')) return;
 
   var btn = this;
+  var textoOriginalBtn = btn.innerHTML;
   btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> Enviando…';
   avisoEl.style.color = '#c7cedd';
   avisoEl.textContent = 'Enviando vídeo pro Drive, isso pode levar alguns segundos…';
   try {
@@ -827,6 +908,7 @@ document.getElementById('btnEnviarVideoSorteio').addEventListener('click', async
     avisoEl.textContent = 'Erro de conexão ao enviar. Tente de novo.';
   } finally {
     btn.disabled = false;
+    btn.innerHTML = textoOriginalBtn;
   }
 });
 
@@ -838,68 +920,85 @@ document.getElementById('btnDefinirVencedor').addEventListener('click', async fu
   if (!numero) { avisoEl.style.color = '#fca5a5'; avisoEl.textContent = 'Digite o número sorteado.'; return; }
   if (!confirm('Marcar o número ' + numero + ' como vencedor? Ele aparece destacado pra todo mundo na página pública.')) return;
 
-  var r = await chamarGas({ acao: 'rifaAdminDefinirVencedor', numero: numero, nomeExibicao: nomeExibicao });
-  if (!r.ok) {
-    avisoEl.style.color = '#fca5a5';
-    avisoEl.textContent = r.erro || 'Erro ao marcar o vencedor.';
-  } else {
-    avisoEl.style.color = '#22c55e';
-    avisoEl.textContent = 'Vencedor marcado! Já aparece na página pública em poucos segundos.';
-  }
+  var btn = this;
+  await comSpinner(btn, 'Marcando…', async function () {
+    var r = await chamarGas({ acao: 'rifaAdminDefinirVencedor', numero: numero, nomeExibicao: nomeExibicao });
+    if (!r.ok) {
+      avisoEl.style.color = '#fca5a5';
+      avisoEl.textContent = r.erro || 'Erro ao marcar o vencedor.';
+    } else {
+      avisoEl.style.color = '#22c55e';
+      avisoEl.textContent = 'Vencedor marcado! Já aparece na página pública em poucos segundos.';
+    }
+  });
 });
 
 document.getElementById('btnLimparVencedor').addEventListener('click', async function () {
   if (!confirm('Remover o destaque de vencedor da página pública?')) return;
-  var r = await chamarGas({ acao: 'rifaAdminDefinirVencedor', numero: 0 });
+  var btn = this;
   var avisoEl = document.getElementById('avisoVencedor');
-  if (!r.ok) { avisoEl.style.color = '#fca5a5'; avisoEl.textContent = r.erro || 'Erro ao remover.'; }
-  else {
-    avisoEl.style.color = '#22c55e';
-    avisoEl.textContent = 'Destaque removido.';
-    document.getElementById('campoVencedorNumero').value = '';
-    document.getElementById('campoVencedorNome').value = '';
-    // rifaAdminDefinirVencedor(0) também apaga o link/descrição do vídeo e a
-    // mensagem extra no backend — reflete isso aqui pra não ficar nada
-    // "fantasma" visualmente
-    document.getElementById('campoVideoSorteioUrl').value = '';
-    document.getElementById('campoVideoSorteioDescricao').value = '';
-    document.getElementById('campoMensagemVencedor').value = '';
-  }
+  await comSpinner(btn, 'Removendo…', async function () {
+    var r = await chamarGas({ acao: 'rifaAdminDefinirVencedor', numero: 0 });
+    if (!r.ok) { avisoEl.style.color = '#fca5a5'; avisoEl.textContent = r.erro || 'Erro ao remover.'; }
+    else {
+      avisoEl.style.color = '#22c55e';
+      avisoEl.textContent = 'Destaque removido.';
+      document.getElementById('campoVencedorNumero').value = '';
+      document.getElementById('campoVencedorNome').value = '';
+      // rifaAdminDefinirVencedor(0) também apaga o link/descrição do vídeo e a
+      // mensagem extra no backend — reflete isso aqui pra não ficar nada
+      // "fantasma" visualmente
+      document.getElementById('campoVideoSorteioUrl').value = '';
+      document.getElementById('campoVideoSorteioDescricao').value = '';
+      document.getElementById('campoMensagemVencedor').value = '';
+    }
+  });
 });
 
-async function salvarMensagemVencedor(automatico) {
+async function salvarMensagemVencedor(automatico, btn) {
   var avisoEl = document.getElementById('avisoMensagemVencedor');
   var mensagem = document.getElementById('campoMensagemVencedor').value.trim();
   avisoEl.style.color = '#9aa4b8';
   avisoEl.textContent = 'Salvando…';
-  var r = await chamarGas({ acao: 'rifaAdminDefinirMensagemVencedor', mensagem: mensagem });
-  if (!r.ok) {
+  var original = btn ? btn.innerHTML : null;
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Salvando…'; }
+  try {
+    var r = await chamarGas({ acao: 'rifaAdminDefinirMensagemVencedor', mensagem: mensagem });
+    if (!r.ok) {
+      avisoEl.style.color = '#fca5a5';
+      avisoEl.textContent = r.erro || 'Erro ao salvar a mensagem.';
+    } else {
+      avisoEl.style.color = '#22c55e';
+      avisoEl.textContent = automatico
+        ? 'Salvo automaticamente ✓'
+        : (mensagem ? 'Mensagem salva! Já aparece no popup do vencedor e no "Ver prêmio".' : 'Mensagem removida.');
+    }
+  } catch (e) {
     avisoEl.style.color = '#fca5a5';
-    avisoEl.textContent = r.erro || 'Erro ao salvar a mensagem.';
-  } else {
-    avisoEl.style.color = '#22c55e';
-    avisoEl.textContent = automatico
-      ? 'Salvo automaticamente ✓'
-      : (mensagem ? 'Mensagem salva! Já aparece no popup do vencedor e no "Ver prêmio".' : 'Mensagem removida.');
+    avisoEl.textContent = 'Erro de conexão. Tente de novo.';
+  } finally {
+    if (btn) { btn.disabled = false; btn.innerHTML = original; }
   }
 }
 
-document.getElementById('btnSalvarMensagemVencedor').addEventListener('click', function () { salvarMensagemVencedor(false); });
+document.getElementById('btnSalvarMensagemVencedor').addEventListener('click', function () { salvarMensagemVencedor(false, this); });
 document.getElementById('campoMensagemVencedor').addEventListener('input', debounce(function () { salvarMensagemVencedor(true); }, 1200));
 
 document.getElementById('btnLimparMensagemVencedor').addEventListener('click', async function () {
   if (!confirm('Remover a mensagem de agradecimento personalizada?')) return;
-  var r = await chamarGas({ acao: 'rifaAdminDefinirMensagemVencedor', mensagem: '' });
   var avisoEl = document.getElementById('avisoMensagemVencedor');
-  if (!r.ok) { avisoEl.style.color = '#fca5a5'; avisoEl.textContent = r.erro || 'Erro ao remover.'; }
-  else {
-    avisoEl.style.color = '#22c55e';
-    avisoEl.textContent = 'Mensagem removida.';
-    document.getElementById('campoMensagemVencedor').value = '';
-  }
+  await comSpinner(this, 'Removendo…', async function () {
+    var r = await chamarGas({ acao: 'rifaAdminDefinirMensagemVencedor', mensagem: '' });
+    if (!r.ok) { avisoEl.style.color = '#fca5a5'; avisoEl.textContent = r.erro || 'Erro ao remover.'; }
+    else {
+      avisoEl.style.color = '#22c55e';
+      avisoEl.textContent = 'Mensagem removida.';
+      document.getElementById('campoMensagemVencedor').value = '';
+    }
+  });
 });
 
-async function salvarVideoSorteio(automatico) {
+async function salvarVideoSorteio(automatico, btn) {
   var avisoEl = document.getElementById('avisoVideoSorteio');
   var url = document.getElementById('campoVideoSorteioUrl').value.trim();
   var descricao = document.getElementById('campoVideoSorteioDescricao').value.trim();
@@ -911,35 +1010,46 @@ async function salvarVideoSorteio(automatico) {
   }
   avisoEl.style.color = '#9aa4b8';
   avisoEl.textContent = 'Salvando…';
+  var original = btn ? btn.innerHTML : null;
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Salvando…'; }
 
-  var r = await chamarGas({ acao: 'rifaAdminDefinirVideoSorteio', url: url, descricao: descricao });
-  if (!r.ok) {
+  try {
+    var r = await chamarGas({ acao: 'rifaAdminDefinirVideoSorteio', url: url, descricao: descricao });
+    if (!r.ok) {
+      avisoEl.style.color = '#fca5a5';
+      avisoEl.textContent = r.erro || 'Erro ao salvar o link do vídeo.';
+    } else {
+      avisoEl.style.color = '#22c55e';
+      avisoEl.textContent = automatico
+        ? 'Salvo automaticamente ✓'
+        : 'Link salvo! O botão "Assistir ao sorteio" já aparece na página pública.';
+    }
+  } catch (e) {
     avisoEl.style.color = '#fca5a5';
-    avisoEl.textContent = r.erro || 'Erro ao salvar o link do vídeo.';
-  } else {
-    avisoEl.style.color = '#22c55e';
-    avisoEl.textContent = automatico
-      ? 'Salvo automaticamente ✓'
-      : 'Link salvo! O botão "Assistir ao sorteio" já aparece na página pública.';
+    avisoEl.textContent = 'Erro de conexão. Tente de novo.';
+  } finally {
+    if (btn) { btn.disabled = false; btn.innerHTML = original; }
   }
 }
 
-document.getElementById('btnSalvarVideoSorteio').addEventListener('click', function () { salvarVideoSorteio(false); });
+document.getElementById('btnSalvarVideoSorteio').addEventListener('click', function () { salvarVideoSorteio(false, this); });
 var salvarVideoSorteioAutomatico = debounce(function () { salvarVideoSorteio(true); }, 1200);
 document.getElementById('campoVideoSorteioUrl').addEventListener('input', salvarVideoSorteioAutomatico);
 document.getElementById('campoVideoSorteioDescricao').addEventListener('input', salvarVideoSorteioAutomatico);
 
 document.getElementById('btnLimparVideoSorteio').addEventListener('click', async function () {
   if (!confirm('Remover o vídeo do sorteio? O botão "Assistir ao sorteio" deixa de aparecer na página pública.')) return;
-  var r = await chamarGas({ acao: 'rifaAdminDefinirVideoSorteio', url: '' });
   var avisoEl = document.getElementById('avisoVideoSorteio');
-  if (!r.ok) { avisoEl.style.color = '#fca5a5'; avisoEl.textContent = r.erro || 'Erro ao remover.'; }
-  else {
-    avisoEl.style.color = '#22c55e';
-    avisoEl.textContent = 'Vídeo removido.';
-    document.getElementById('campoVideoSorteioUrl').value = '';
-    document.getElementById('campoVideoSorteioDescricao').value = '';
-  }
+  await comSpinner(this, 'Removendo…', async function () {
+    var r = await chamarGas({ acao: 'rifaAdminDefinirVideoSorteio', url: '' });
+    if (!r.ok) { avisoEl.style.color = '#fca5a5'; avisoEl.textContent = r.erro || 'Erro ao remover.'; }
+    else {
+      avisoEl.style.color = '#22c55e';
+      avisoEl.textContent = 'Vídeo removido.';
+      document.getElementById('campoVideoSorteioUrl').value = '';
+      document.getElementById('campoVideoSorteioDescricao').value = '';
+    }
+  });
 });
 
 // pré-preenche o token salvo (se houver), mas NUNCA pula a tela de PIN —

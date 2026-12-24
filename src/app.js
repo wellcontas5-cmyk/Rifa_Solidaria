@@ -107,7 +107,7 @@ function renderizarCabecalho() {
   document.getElementById('produtoTitulo').textContent = c.produto_titulo || '';
   document.getElementById('produtoDescricao').textContent = c.produto_descricao || '';
   document.getElementById('valorRodape').textContent = formatarMoeda(c.valor_numero || 15);
-  document.getElementById('produtoFoto').src = urlImagemDrive(c.produto_foto_url) || '../assets/produto_foto.jpg';
+  carregarImagemComRetry('produtoFoto', urlImagemDrive(c.produto_foto_url), '../assets/produto_foto.jpg');
   document.title = c.titulo_rifa || 'Rifa Solidária';
   renderizarHistoria();
   renderizarRegras();
@@ -146,6 +146,37 @@ function urlImagemDrive(url) {
   if (!url) return url;
   var id = extrairIdDrive(url);
   return id ? 'https://lh3.googleusercontent.com/d/' + id + '=s1000' : url;
+}
+
+// O lh3.googleusercontent.com/d/<id> é um atalho não-oficial do Google (não
+// existe API pública pra isso) e de vez em quando falha sozinho por alguns
+// segundos sem motivo aparente (confirmado testando a MESMA url repetidas
+// vezes seguidas: falha uma vez, funciona normal logo em seguida) — não é
+// problema de permissão do arquivo nem do nosso código. Pra não sumir com a
+// foto por causa de uma falha passageira, tenta de novo (com um parâmetro
+// que força o navegador a não usar a tentativa falha em cache) antes de
+// desistir e cair no fallback local.
+function carregarImagemComRetry(elId, url, fallback, tentativasRestantes) {
+  var el = document.getElementById(elId);
+  // desfaz um display:none de uma tentativa anterior (própria página ou
+  // config antiga) — sem isso, uma vez escondida por uma falha passageira,
+  // a imagem não voltava a aparecer nem quando a troca pra uma URL nova
+  // (ou a mesma, numa nova tentativa) dava certo
+  el.style.display = '';
+  if (!url) { el.onerror = null; el.src = fallback; return; }
+  if (tentativasRestantes === undefined) tentativasRestantes = 2;
+  el.onerror = function () {
+    if (tentativasRestantes > 0) {
+      setTimeout(function () {
+        var separador = url.indexOf('?') === -1 ? '?' : '&';
+        carregarImagemComRetry(elId, url + separador + '_retry=' + Date.now(), fallback, tentativasRestantes - 1);
+      }, 1200);
+    } else {
+      el.onerror = function () { el.style.display = 'none'; }; // se até o fallback local falhar, aí sim esconde
+      el.src = fallback;
+    }
+  };
+  el.src = url;
 }
 
 function renderizarVencedor() {
@@ -234,7 +265,7 @@ function renderizarHistoria() {
   if (c.sogro_nome) document.getElementById('sogroTitulo').textContent = 'A história de ' + c.sogro_nome;
   document.getElementById('sogroHistoria').textContent = c.sogro_historia;
   // usa a foto já salva no projeto por padrão; Config.sogro_foto_url permite trocar sem mexer em código
-  document.getElementById('sogroFoto').src = urlImagemDrive(c.sogro_foto_url) || '../assets/sogro_foto.jpg';
+  carregarImagemComRetry('sogroFoto', urlImagemDrive(c.sogro_foto_url), '../assets/sogro_foto.jpg');
 }
 
 function renderizarSelo() {
@@ -666,6 +697,16 @@ function abrirModalSucesso() {
 
 function abrirOverlay() { document.getElementById('overlayModal').classList.add('visivel'); }
 function fecharModal() { document.getElementById('overlayModal').classList.remove('visivel'); }
+
+// X fixo no canto do modal — fecha em qualquer etapa (passo 1, passo 2, ou
+// reabrindo um número já reservado), sem desfazer nada já salvo no servidor.
+// É o mesmo "fechar sem perder a reserva" que os botões "Cancelar" (passo 1)
+// e "Enviar depois" (passo 2) já fazem — só que disponível o tempo todo,
+// não só no rodapé do modal.
+document.getElementById('btnFecharModalX').addEventListener('click', function () {
+  fecharModal();
+  carregarGrade();
+});
 
 // ───────────────────────────
 // INICIALIZAÇÃO

@@ -266,16 +266,40 @@
     padding: 16px;
   }
   .overlay.visivel { display: flex; }
+  .modal-caixa {
+    position: relative;
+    max-width: 440px;
+    width: 100%;
+  }
   .modal {
     background: var(--card);
     border: 1px solid var(--borda);
     border-radius: 16px;
     padding: 24px;
-    max-width: 440px;
     width: 100%;
     max-height: 90vh;
     overflow-y: auto;
   }
+  /* X pra fechar o modal a qualquer momento (ex.: reservou e decidiu
+     preencher os dados depois, sem perder o número — a reserva já foi
+     feita no servidor antes do modal abrir, fechar aqui não desfaz nada) */
+  .btn-fechar-x {
+    position: absolute;
+    top: 10px; right: 10px;
+    z-index: 2;
+    width: 30px; height: 30px;
+    border-radius: 50%;
+    background: var(--card-2);
+    border: 1px solid var(--borda);
+    color: var(--texto);
+    font-size: 1rem;
+    line-height: 1;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .btn-fechar-x:hover { background: var(--borda); }
   .modal h3 { margin-top: 0; color: var(--destaque); }
   .modal label {
     display: block;
@@ -487,8 +511,11 @@
 
 <!-- Modal: dados + Pix -->
 <div class="overlay" id="overlayModal">
-  <div class="modal" id="modalConteudo">
-    <!-- conteúdo injetado via JS -->
+  <div class="modal-caixa">
+    <button type="button" id="btnFecharModalX" class="btn-fechar-x" aria-label="Fechar">✕</button>
+    <div class="modal" id="modalConteudo">
+      <!-- conteúdo injetado via JS -->
+    </div>
   </div>
 </div>
 

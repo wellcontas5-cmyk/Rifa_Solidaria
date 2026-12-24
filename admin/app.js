@@ -18,6 +18,41 @@ function formatarTelefone(v) {
   return '(' + d.slice(0, 2) + ') ' + d.slice(2, 7) + '-' + d.slice(7);
 }
 
+// substitui o prompt() nativo pra pedir PIN — prompt() nunca mascara a
+// digitação (não existe um "prompt de senha" no navegador), então o PIN
+// ficava visível na tela de qualquer um que estivesse olhando. Este modal
+// usa um <input type="password"> de verdade, com os mesmos * de qualquer
+// campo de senha. Resolve com o PIN digitado, ou null se cancelar/Escape.
+function pedirPin(mensagem) {
+  return new Promise(function (resolve) {
+    var overlay = document.createElement('div');
+    overlay.style.cssText = 'position:fixed; inset:0; background:rgba(5,8,16,0.88); z-index:9999; display:flex; align-items:center; justify-content:center; padding:20px;';
+    overlay.innerHTML =
+      '<div style="background:var(--card); border:1px solid var(--borda); border-radius:14px; padding:24px; max-width:380px; width:100%;">' +
+      '<p style="margin:0 0 14px; color:var(--texto);">' + mensagem + '</p>' +
+      '<input type="password" id="pedirPinInput" autofocus style="width:100%; padding:10px 12px; border-radius:8px; border:1px solid var(--borda); background:var(--card-2); color:var(--texto); font-family:inherit; font-size:inherit; box-sizing:border-box;">' +
+      '<div style="display:flex; gap:8px; margin-top:16px; justify-content:flex-end;">' +
+      '<button class="btn btn-secundario" id="pedirPinCancelar">Cancelar</button>' +
+      '<button class="btn btn-primario" id="pedirPinOk">OK</button>' +
+      '</div>' +
+      '</div>';
+    document.body.appendChild(overlay);
+    var input = document.getElementById('pedirPinInput');
+    input.focus();
+
+    function finalizar(valor) {
+      overlay.remove();
+      resolve(valor);
+    }
+    document.getElementById('pedirPinOk').addEventListener('click', function () { finalizar(input.value.trim() || null); });
+    document.getElementById('pedirPinCancelar').addEventListener('click', function () { finalizar(null); });
+    input.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Enter') finalizar(input.value.trim() || null);
+      if (ev.key === 'Escape') finalizar(null);
+    });
+  });
+}
+
 async function chamarGas(payload) {
   payload.adminToken = estado.adminToken;
   var resp = await fetch(URL_GAS, { method: 'POST', body: JSON.stringify(payload), redirect: 'follow' });
@@ -442,7 +477,7 @@ async function carregarCampanhasArquivadas() {
 
 async function apagarCampanhaArquivada(nomeAbaArquivo, btn) {
   if (!confirm('Apagar de vez a planilha e as pastas de comprovantes/backup dessa campanha arquivada? As outras campanhas e a atual não são afetadas. Isso não pode ser desfeito.')) return;
-  var pin = prompt('Digite seu PIN atual pra confirmar:');
+  var pin = await pedirPin('Digite seu PIN atual pra confirmar:');
   if (!pin) return;
   await comSpinner(btn, 'Apagando…', async function () {
     var r = await chamarGas({ acao: 'rifaAdminApagarCampanhaArquivada', nomeAbaArquivo: nomeAbaArquivo, pin: pin });
@@ -569,7 +604,7 @@ async function cancelarReserva(numero, ehVendido, btn) {
   var pin = '';
   if (ehVendido) {
     if (!confirm('Cancelar a VENDA CONFIRMADA do número ' + numero + '? Isso desfaz um pagamento já confirmado e libera o número pra qualquer pessoa. Essa ação pede o PIN.')) return;
-    pin = prompt('Digite seu PIN atual pra confirmar o cancelamento:');
+    pin = await pedirPin('Digite seu PIN atual pra confirmar o cancelamento:');
     if (!pin) return;
   } else {
     if (!confirm('Cancelar a reserva do número ' + numero + '? Ele volta a ficar disponível pra qualquer pessoa.')) return;

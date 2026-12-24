@@ -41,12 +41,13 @@ function salvarMeusNumeros() {
 // exigido por rifaCancelarReservaPropria — quando omitido (ex.: ao salvar
 // nome/telefone depois de enviar o comprovante), preserva o código já salvo
 // em vez de apagá-lo.
-function registrarMeusNumeros(numeros, nome, telefone, ehWhatsapp, codigo) {
+function registrarMeusNumeros(numeros, nome, telefone, ehWhatsapp, codigo, tsReserva) {
   numeros.forEach(function (n) {
     var anterior = estado.meusNumeros[n] || {};
     estado.meusNumeros[n] = {
       nome: nome, telefone: telefone, ehWhatsapp: !!ehWhatsapp,
-      codigo: codigo !== undefined ? codigo : anterior.codigo
+      codigo: codigo !== undefined ? codigo : anterior.codigo,
+      tsReserva: tsReserva !== undefined ? tsReserva : anterior.tsReserva
     };
   });
   salvarMeusNumeros();
@@ -475,7 +476,7 @@ async function confirmarReserva(abrirPixDepois, btnClicado) {
     // não correr o risco de reservar de novo (o próprio usuário) se "Continuar"
     // for clicado outra vez, e some a barra flutuante durante o passo do Pix
     estado.numerosReservados = estado.selecionados.slice();
-    registrarMeusNumeros(estado.numerosReservados, '', '', true, r.codigo);
+    registrarMeusNumeros(estado.numerosReservados, '', '', true, r.codigo, Date.now());
     estado.selecionados = [];
     if (abrirPixDepois) {
       renderizarBarra();
@@ -503,8 +504,17 @@ function abrirModalPix() {
   var c = estado.config;
   var valor = (c.valor_numero || 15) * estado.numerosReservados.length;
 
+  // o horário da reserva só existe localmente (o backend não devolve
+  // tsReserva pra página pública, por privacidade) — se este navegador não
+  // reservou (ex.: reabriu de outro aparelho) ou é uma reserva de antes
+  // dessa funcionalidade, simplesmente não mostra o contador, sem travar nada
+  var primeiro = estado.meusNumeros[estado.numerosReservados[0]] || {};
+  var tsReserva = primeiro.tsReserva;
+  var minutosPrazo = c.tempo_reserva_minutos || 30;
+
   document.getElementById('modalConteudo').innerHTML =
     '<h3>Número(s) ' + estado.numerosReservados.join(', ') + ' reservado(s) ✅</h3>' +
+    (tsReserva ? '<p id="infoReservaTimer" style="color:#c7cedd; font-size:0.9rem; margin:-8px 0 14px;"></p>' : '') +
     '<label>Seu nome</label>' +
     '<input type="text" id="campoNomePix" placeholder="Nome completo" value="' + escaparAtributo(estado.nomeComprador) + '">' +
     '<label>Telefone de contato (com DDD)</label>' +
@@ -536,6 +546,8 @@ function abrirModalPix() {
     'Não quero mais esse número — cancelar e escolher outro' +
     '</button>' +
     '</div>';
+
+  if (tsReserva) iniciarContadorReserva(tsReserva, minutosPrazo);
 
   document.getElementById('btnCopiarPix').addEventListener('click', function () {
     navigator.clipboard.writeText(c.pix_chave || '').then(function () {
@@ -679,7 +691,41 @@ function abrirModalSucesso() {
 }
 
 function abrirOverlay() { document.getElementById('overlayModal').classList.add('visivel'); }
-function fecharModal() { document.getElementById('overlayModal').classList.remove('visivel'); }
+// timer do contador de prazo da reserva (ver iniciarContadorReserva) — guardado
+// fora da função pra poder ser cancelado de qualquer lugar que feche o modal
+var timerContadorReserva = null;
+
+// mostra "Reservado às HH:MM — expira em MM:SS" e atualiza sozinho a cada
+// segundo; some quando o prazo zera (nesse momento o backend já liberou o
+// número de verdade — expiração automática roda do lado do servidor, isto
+// aqui é só o mostrador, não é o que de fato libera o número)
+function iniciarContadorReserva(tsReserva, minutosPrazo) {
+  clearInterval(timerContadorReserva);
+  var prazoMs = minutosPrazo * 60 * 1000;
+
+  function tick() {
+    var el = document.getElementById('infoReservaTimer');
+    if (!el) { clearInterval(timerContadorReserva); return; } // modal fechou/trocou de etapa
+    var restanteMs = tsReserva + prazoMs - Date.now();
+    var horaReserva = new Date(tsReserva).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    if (restanteMs <= 0) {
+      el.textContent = 'Reservado às ' + horaReserva + ' — prazo esgotado, pode já ter voltado a ficar disponível pra outra pessoa.';
+      clearInterval(timerContadorReserva);
+      return;
+    }
+    var min = Math.floor(restanteMs / 60000);
+    var seg = Math.floor((restanteMs % 60000) / 1000);
+    el.textContent = 'Reservado às ' + horaReserva + ' — expira em ' + min + ':' + (seg < 10 ? '0' : '') + seg;
+  }
+
+  tick();
+  timerContadorReserva = setInterval(tick, 1000);
+}
+
+function fecharModal() {
+  clearInterval(timerContadorReserva);
+  document.getElementById('overlayModal').classList.remove('visivel');
+}
 
 // X fixo no canto do modal — fecha em qualquer etapa (passo 1, passo 2, ou
 // reabrindo um número já reservado), sem desfazer nada já salvo no servidor.

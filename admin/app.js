@@ -60,16 +60,47 @@ async function chamarGas(payload) {
   return await resp.json();
 }
 
+// Spinner grande no MEIO DA TELA, além do spinner pequeno que já troca o
+// texto do próprio botão — o botão clicado às vezes é pequeno, ou a lista ao
+// redor dele é recarregada e some da vista, e aí o spinner do botão sozinho
+// passa despercebido. Esse overlay cobre a tela toda enquanto qualquer ação
+// de servidor está rodando, pra nunca restar dúvida de que algo está
+// acontecendo. Um único elemento é criado uma vez e reaproveitado (troca só
+// o texto) nas chamadas seguintes — nunca empilha overlays um sobre o outro.
+function mostrarEsperaTela(mensagem) {
+  var overlay = document.getElementById('esperaTelaGlobal');
+  if (!overlay) {
+    overlay = document.createElement('div');
+    overlay.id = 'esperaTelaGlobal';
+    overlay.style.cssText = 'position:fixed; inset:0; background:rgba(5,8,16,0.75); z-index:10000; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px;';
+    overlay.innerHTML =
+      '<span class="spinner" style="width:36px; height:36px; border-width:4px;"></span>' +
+      '<span id="esperaTelaTexto" style="color:#f4f6fb; font-size:1rem;"></span>';
+    document.body.appendChild(overlay);
+  }
+  document.getElementById('esperaTelaTexto').textContent = mensagem || 'Processando…';
+  overlay.style.display = 'flex';
+}
+function esconderEsperaTela() {
+  var overlay = document.getElementById('esperaTelaGlobal');
+  if (overlay) overlay.style.display = 'none';
+}
+
 // Toda ação que depende de uma chamada ao servidor (qualquer `chamarGas`)
 // precisa dar algum feedback visual de "estou rodando" — sem isso a pessoa
 // clica de novo achando que não funcionou, ou não sabe se já pode fechar a
 // aba. `comSpinner` desabilita o botão clicado e troca o texto por um
-// spinner girando + a mensagem de carregamento; ao final (sucesso OU erro)
-// restaura o texto e reabilita — exceto quando a própria ação já destrói o
-// botão (ex.: a lista é recarregada e o botão nem existe mais), caso em que
-// restaurar um botão que já sumiu do DOM não tem efeito nenhum e é inofensivo.
+// spinner girando + a mensagem de carregamento, e mostra o mesmo texto no
+// spinner grande do meio da tela (`mostrarEsperaTela`); ao final (sucesso OU
+// erro) restaura o texto e reabilita — exceto quando a própria ação já
+// destrói o botão (ex.: a lista é recarregada e o botão nem existe mais),
+// caso em que restaurar um botão que já sumiu do DOM não tem efeito nenhum
+// e é inofensivo.
 async function comSpinner(btn, textoCarregando, fn) {
-  if (!btn) { return await fn(); }
+  mostrarEsperaTela(textoCarregando);
+  if (!btn) {
+    try { return await fn(); } finally { esconderEsperaTela(); }
+  }
   var original = btn.innerHTML;
   btn.disabled = true;
   btn.innerHTML = '<span class="spinner"></span> ' + textoCarregando;
@@ -78,6 +109,7 @@ async function comSpinner(btn, textoCarregando, fn) {
   } finally {
     btn.disabled = false;
     btn.innerHTML = original;
+    esconderEsperaTela();
   }
 }
 
@@ -91,6 +123,7 @@ document.getElementById('btnVerificarPin').addEventListener('click', async funct
   var original = btn.textContent;
   btn.disabled = true;
   btn.innerHTML = '<span class="spinner"></span> Verificando…';
+  mostrarEsperaTela('Verificando…');
   try {
     var r = await fetch(URL_GAS, { method: 'POST', body: JSON.stringify({ acao: 'rifaVerificarPin', pin: pin }), redirect: 'follow' });
     var json = await r.json();
@@ -111,6 +144,8 @@ document.getElementById('btnVerificarPin').addEventListener('click', async funct
     erroEl.textContent = 'Erro de conexão. Tente de novo.';
     btn.disabled = false;
     btn.textContent = original;
+  } finally {
+    esconderEsperaTela();
   }
 });
 
@@ -131,6 +166,7 @@ document.getElementById('btnSalvarNovoPin').addEventListener('click', async func
   var original = btn.textContent;
   btn.disabled = true;
   btn.innerHTML = '<span class="spinner"></span> Salvando…';
+  mostrarEsperaTela('Salvando novo PIN…');
   try {
     var r = await fetch(URL_GAS, {
       method: 'POST',
@@ -151,6 +187,8 @@ document.getElementById('btnSalvarNovoPin').addEventListener('click', async func
     erroEl.textContent = 'Erro de conexão. Tente de novo.';
     btn.disabled = false;
     btn.textContent = original;
+  } finally {
+    esconderEsperaTela();
   }
 });
 
@@ -164,6 +202,7 @@ document.getElementById('btnEntrar').addEventListener('click', async function ()
   var original = btn.textContent;
   btn.disabled = true;
   btn.innerHTML = '<span class="spinner"></span> Entrando…';
+  mostrarEsperaTela('Entrando…');
   try {
     var cfg = await chamarGas({ acao: 'rifaAdminGetConfig' });
     if (!cfg.ok) { erroEl.textContent = 'Token inválido.'; btn.disabled = false; btn.textContent = original; return; }
@@ -180,6 +219,8 @@ document.getElementById('btnEntrar').addEventListener('click', async function ()
     erroEl.textContent = 'Erro de conexão. Tente de novo.';
     btn.disabled = false;
     btn.textContent = original;
+  } finally {
+    esconderEsperaTela();
   }
 });
 
@@ -295,7 +336,10 @@ async function salvarConfig(automatico) {
   var btn = document.getElementById('btnSalvarConfig');
   avisoEl.style.color = '#9aa4b8';
   avisoEl.textContent = 'Salvando…';
-  if (!automatico) { btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Salvando…'; }
+  // o spinner grande do meio da tela só aparece no clique manual — no
+  // salvamento automático (digitando) ele interromperia a pessoa a cada
+  // 1,2s sem necessidade; o aviso de texto já avisa "Salvando…" nesse caso
+  if (!automatico) { btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Salvando…'; mostrarEsperaTela('Salvando conteúdo…'); }
   try {
     var r = await chamarGas(payload);
     if (!r.ok) {
@@ -312,7 +356,7 @@ async function salvarConfig(automatico) {
     avisoEl.style.color = '#fca5a5';
     avisoEl.textContent = 'Erro de conexão. Tente de novo.';
   } finally {
-    if (!automatico) { btn.disabled = false; btn.textContent = 'Salvar conteúdo'; }
+    if (!automatico) { btn.disabled = false; btn.textContent = 'Salvar conteúdo'; esconderEsperaTela(); }
   }
 }
 
@@ -366,6 +410,7 @@ document.getElementById('btnReiniciarCampanha').addEventListener('click', async 
   var btn = document.getElementById('btnReiniciarCampanha');
   btn.disabled = true;
   btn.innerHTML = '<span class="spinner"></span> Reiniciando…';
+  mostrarEsperaTela('Reiniciando campanha…');
   try {
     var r = await chamarGas({ acao: 'rifaAdminReiniciarCampanha', quantidadeInicial: quantidade, pinConfirmacao: pin });
     if (!r.ok) {
@@ -386,6 +431,8 @@ document.getElementById('btnReiniciarCampanha').addEventListener('click', async 
     avisoEl.textContent = 'Erro de conexão. Tente de novo.';
     btn.disabled = false;
     btn.textContent = 'Reiniciar tudo';
+  } finally {
+    esconderEsperaTela();
   }
 });
 
@@ -417,6 +464,7 @@ document.getElementById('btnApagarTudo').addEventListener('click', async functio
   var btn = document.getElementById('btnApagarTudo');
   btn.disabled = true;
   btn.innerHTML = '<span class="spinner"></span> Apagando…';
+  mostrarEsperaTela('Apagando tudo…');
   try {
     var r = await chamarGas({ acao: 'rifaAdminApagarTudoDeVez', quantidadeInicial: quantidade, pinConfirmacao: pin });
     if (!r.ok) {
@@ -436,6 +484,8 @@ document.getElementById('btnApagarTudo').addEventListener('click', async functio
     avisoEl.textContent = 'Erro de conexão. Tente de novo.';
     btn.disabled = false;
     btn.textContent = 'Apagar tudo de vez';
+  } finally {
+    esconderEsperaTela();
   }
 });
 
@@ -631,6 +681,7 @@ document.getElementById('btnAdicionarBloco').addEventListener('click', async fun
   var btn = document.getElementById('btnAdicionarBloco');
   btn.disabled = true;
   btn.innerHTML = '<span class="spinner"></span> Adicionando…';
+  mostrarEsperaTela('Adicionando números…');
   try {
     var r = await chamarGas({ acao: 'rifaAdminAdicionarBloco', quantidade: quantidade });
     if (!r.ok) {
@@ -648,6 +699,7 @@ document.getElementById('btnAdicionarBloco').addEventListener('click', async fun
   } finally {
     btn.disabled = false;
     btn.textContent = 'Adicionar bloco';
+    esconderEsperaTela();
   }
 });
 
@@ -981,6 +1033,7 @@ document.getElementById('btnEnviarVideoSorteio').addEventListener('click', async
   btn.innerHTML = '<span class="spinner"></span> Enviando…';
   avisoEl.style.color = '#c7cedd';
   avisoEl.textContent = 'Enviando vídeo pro Drive, isso pode levar alguns segundos…';
+  mostrarEsperaTela('Enviando vídeo pro Drive, isso pode levar alguns segundos…');
   try {
     var base64 = await blobParaBase64(estadoSorteio.blobVideo);
     var rUpload = await chamarGas({
@@ -1032,6 +1085,7 @@ document.getElementById('btnEnviarVideoSorteio').addEventListener('click', async
   } finally {
     btn.disabled = false;
     btn.innerHTML = textoOriginalBtn;
+    esconderEsperaTela();
   }
 });
 
@@ -1084,7 +1138,7 @@ async function salvarMensagemVencedor(automatico, btn) {
   avisoEl.style.color = '#9aa4b8';
   avisoEl.textContent = 'Salvando…';
   var original = btn ? btn.innerHTML : null;
-  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Salvando…'; }
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Salvando…'; mostrarEsperaTela('Salvando mensagem…'); }
   try {
     var r = await chamarGas({ acao: 'rifaAdminDefinirMensagemVencedor', mensagem: mensagem });
     if (!r.ok) {
@@ -1100,7 +1154,7 @@ async function salvarMensagemVencedor(automatico, btn) {
     avisoEl.style.color = '#fca5a5';
     avisoEl.textContent = 'Erro de conexão. Tente de novo.';
   } finally {
-    if (btn) { btn.disabled = false; btn.innerHTML = original; }
+    if (btn) { btn.disabled = false; btn.innerHTML = original; esconderEsperaTela(); }
   }
 }
 
@@ -1134,7 +1188,7 @@ async function salvarVideoSorteio(automatico, btn) {
   avisoEl.style.color = '#9aa4b8';
   avisoEl.textContent = 'Salvando…';
   var original = btn ? btn.innerHTML : null;
-  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Salvando…'; }
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Salvando…'; mostrarEsperaTela('Salvando link do vídeo…'); }
 
   try {
     var r = await chamarGas({ acao: 'rifaAdminDefinirVideoSorteio', url: url, descricao: descricao });
@@ -1151,7 +1205,7 @@ async function salvarVideoSorteio(automatico, btn) {
     avisoEl.style.color = '#fca5a5';
     avisoEl.textContent = 'Erro de conexão. Tente de novo.';
   } finally {
-    if (btn) { btn.disabled = false; btn.innerHTML = original; }
+    if (btn) { btn.disabled = false; btn.innerHTML = original; esconderEsperaTela(); }
   }
 }
 

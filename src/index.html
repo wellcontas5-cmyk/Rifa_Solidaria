@@ -4,6 +4,18 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Rifa Solidária</title>
+<!-- Open Graph: sem isso, WhatsApp/Telegram/etc mostram o domínio técnico
+     (wellcontas5-cmyk.github.io) em destaque no preview do link — com isso,
+     mostram "Rifa Solidária" + descrição + a foto do prêmio. A imagem é
+     sempre produto_foto.jpg: como o preview é gerado por um robô (WhatsApp)
+     que não executa JS, não dá pra usar a foto dinâmica escolhida na Config;
+     ao trocar a foto do produto no admin pela grade de miniaturas, o arquivo
+     produto_foto.jpg é sobrescrito, então o preview acompanha sozinho. -->
+<meta property="og:title" content="Rifa Solidária">
+<meta property="og:description" content="Ajude com a compra de um número e concorra a um prêmio de verdade.">
+<meta property="og:image" content="https://wellcontas5-cmyk.github.io/Rifa_Solidaria/assets/produto_foto.jpg">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
 <style>
   :root {
     --bg: #0f1420;

@@ -318,9 +318,20 @@ function tratarCliqueNumero(numero) {
 // Quando o navegador reconhece o número (estado.meusNumeros), usa isso só
 // pra pré-preencher nome/telefone — nunca pra decidir se abre ou não.
 function retomarEnvioComprovante(numero) {
-  var meusPendentes = estado.grade
-    .filter(function (g) { return g.status === 'reservado' && estado.meusNumeros[g.numero]; })
-    .map(function (g) { return g.numero; });
+  // só junta o lote inteiro deste navegador quando o número CLICADO é
+  // realmente dele (verde/"selecionado" — estado.meusNumeros tem esse
+  // número). Clicar num número amarelo (de outra pessoa) nunca pode puxar
+  // pra dentro os números que este navegador tem reservados à parte —
+  // antes disso misturava o lote errado (ex.: clicar no 5, de outra
+  // pessoa, abria/cancelava o 4, que era o número reservado por este
+  // navegador) e o botão de cancelar aparecia pra uma reserva que não era
+  // a que foi clicada.
+  var ehMeu = !!estado.meusNumeros[numero];
+  var meusPendentes = ehMeu
+    ? estado.grade
+        .filter(function (g) { return g.status === 'reservado' && estado.meusNumeros[g.numero]; })
+        .map(function (g) { return g.numero; })
+    : [];
   // se o mesmo navegador tiver reservado números em lotes diferentes com
   // nome/telefone diferentes (ex.: corrigiu um erro de digitação depois),
   // o lote inteiro reenviado agora usa o nome/telefone do número que foi
@@ -732,14 +743,15 @@ function iniciarContadorReserva(tsReserva, minutosPrazo) {
     if (!el) { clearInterval(timerContadorReserva); return; } // modal fechou/trocou de etapa
     var restanteMs = tsReserva + prazoMs - Date.now();
     var horaReserva = new Date(tsReserva).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    var horaLimite = new Date(tsReserva + prazoMs).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
     if (restanteMs <= 0) {
-      el.textContent = 'Reservado às ' + horaReserva + ' — prazo esgotado, pode já ter voltado a ficar disponível pra outra pessoa.';
+      el.textContent = 'Reservado às ' + horaReserva + ' — prazo esgotado (' + horaLimite + '), pode já ter voltado a ficar disponível pra outra pessoa.';
       clearInterval(timerContadorReserva);
       return;
     }
     var min = Math.floor(restanteMs / 60000);
     var seg = Math.floor((restanteMs % 60000) / 1000);
-    el.textContent = 'Reservado às ' + horaReserva + ' — expira em ' + min + ':' + (seg < 10 ? '0' : '') + seg;
+    el.textContent = 'Reservado às ' + horaReserva + ' — expira em ' + min + ':' + (seg < 10 ? '0' : '') + seg + ' (até ' + horaLimite + ')';
   }
 
   tick();

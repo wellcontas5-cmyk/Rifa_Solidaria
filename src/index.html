@@ -34,7 +34,7 @@
   }
   header.topo h1 {
     margin: 0 0 6px;
-    font-size: 1.9rem;
+    font-size: clamp(1.35rem, 5vw, 1.9rem);
     background: linear-gradient(90deg, var(--marca-clara), var(--destaque));
     -webkit-background-clip: text;
     background-clip: text;
@@ -55,7 +55,7 @@
     background: var(--card);
     border: 1px solid var(--borda);
     border-radius: 16px;
-    padding: 20px;
+    padding: clamp(14px, 4vw, 20px);
     margin-bottom: 20px;
   }
   .produto {
@@ -65,15 +65,19 @@
     flex-wrap: wrap;
   }
   .produto img {
-    width: 180px;
-    height: 180px;
+    width: clamp(96px, 28vw, 180px);
+    height: clamp(96px, 28vw, 180px);
     object-fit: cover;
     border-radius: 12px;
     background: var(--card-2);
   }
-  .produto .info { flex: 1; min-width: 0; }
-  .produto .info h2 { margin: 0 0 8px; font-size: 1.3rem; color: var(--marca-clara); }
-  .produto .info p { margin: 0 0 4px; color: #d6dbe8; line-height: 1.5; }
+  .produto .info { flex: 1; min-width: 220px; }
+  .produto .info h2 { margin: 0 0 8px; font-size: clamp(1.1rem, 4vw, 1.3rem); color: var(--marca-clara); }
+  .produto .info p { margin: 0 0 4px; color: #d6dbe8; line-height: 1.5; font-size: clamp(0.88rem, 3vw, 1rem); }
+  @media (max-width: 440px) {
+    .produto { flex-direction: column; text-align: center; }
+    .produto .info { min-width: 0; width: 100%; }
+  }
   .selo-sorteio {
     display: block;
     width: fit-content;
@@ -93,15 +97,24 @@
     flex-wrap: wrap;
   }
   .historia img {
-    width: 140px;
-    height: 140px;
+    width: clamp(84px, 24vw, 140px);
+    height: clamp(84px, 24vw, 140px);
     object-fit: cover;
     border-radius: 50%;
     background: var(--card-2);
     border: 3px solid var(--marca);
+    flex-shrink: 0;
   }
-  .historia .texto h2 { margin: 0 0 8px; font-size: 1.15rem; color: var(--destaque-2); }
-  .historia .texto p { margin: 0; color: #d6dbe8; line-height: 1.6; white-space: pre-line; }
+  .historia .texto { flex: 1; min-width: 220px; }
+  .historia .texto h2 { margin: 0 0 8px; font-size: clamp(1rem, 3.6vw, 1.15rem); color: var(--destaque-2); }
+  .historia .texto p {
+    margin: 0; color: #d6dbe8; line-height: 1.6; white-space: pre-line;
+    font-size: clamp(0.88rem, 3vw, 1rem);
+  }
+  @media (max-width: 440px) {
+    .historia { flex-direction: column; text-align: center; }
+    .historia .texto { min-width: 0; width: 100%; }
+  }
 
   .regras h2 { margin: 0; font-size: 1.1rem; color: var(--destaque); }
   .regras summary { cursor: pointer; list-style: none; }

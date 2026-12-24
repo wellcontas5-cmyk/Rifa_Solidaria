@@ -37,9 +37,17 @@ function salvarMeusNumeros() {
   } catch (e) { /* localStorage indisponível (modo privado etc.) — segue sem persistir */ }
 }
 
-function registrarMeusNumeros(numeros, nome, telefone, ehWhatsapp) {
+// `codigo` (opcional): o código de verificação devolvido por rifaReservar,
+// exigido por rifaCancelarReservaPropria — quando omitido (ex.: ao salvar
+// nome/telefone depois de enviar o comprovante), preserva o código já salvo
+// em vez de apagá-lo.
+function registrarMeusNumeros(numeros, nome, telefone, ehWhatsapp, codigo) {
   numeros.forEach(function (n) {
-    estado.meusNumeros[n] = { nome: nome, telefone: telefone, ehWhatsapp: !!ehWhatsapp };
+    var anterior = estado.meusNumeros[n] || {};
+    estado.meusNumeros[n] = {
+      nome: nome, telefone: telefone, ehWhatsapp: !!ehWhatsapp,
+      codigo: codigo !== undefined ? codigo : anterior.codigo
+    };
   });
   salvarMeusNumeros();
 }
@@ -461,7 +469,7 @@ async function confirmarReserva(abrirPixDepois, btnClicado) {
     // não correr o risco de reservar de novo (o próprio usuário) se "Continuar"
     // for clicado outra vez, e some a barra flutuante durante o passo do Pix
     estado.numerosReservados = estado.selecionados.slice();
-    registrarMeusNumeros(estado.numerosReservados, '', '', true);
+    registrarMeusNumeros(estado.numerosReservados, '', '', true, r.codigo);
     estado.selecionados = [];
     if (abrirPixDepois) {
       renderizarBarra();
@@ -582,11 +590,12 @@ async function cancelarReservaEEscolherOutro() {
 
   var btn = document.getElementById('btnCancelarReservaPropria');
   btn.disabled = true;
-  btn.textContent = 'Cancelando…';
+  btn.innerHTML = '<span class="spinner"></span> Cancelando…';
 
   try {
     await Promise.all(estado.numerosReservados.map(function (n) {
-      return chamarGas({ acao: 'rifaCancelarReservaPropria', numero: n });
+      var codigo = (estado.meusNumeros[n] && estado.meusNumeros[n].codigo) || '';
+      return chamarGas({ acao: 'rifaCancelarReservaPropria', numero: n, codigo: codigo });
     }));
   } catch (e) {
     // mesmo se a rede falhar numa das chamadas, segue pro recarregamento da

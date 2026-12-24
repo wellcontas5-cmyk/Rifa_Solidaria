@@ -338,7 +338,7 @@ function retomarEnvioComprovante(numero) {
   estado.telefoneComprador = dados.telefone;
   estado.ehWhatsappComprador = dados.ehWhatsapp;
   estado.arquivoBase64 = null;
-  abrirModalPix();
+  abrirModalPix(numero);
 }
 
 function abrirModalInfoNumero(item) {
@@ -509,7 +509,14 @@ async function confirmarReserva(abrirPixDepois, btnClicado) {
 // MODAL — passo 2: Pix + comprovante
 // ───────────────────────────
 
-function abrirModalPix() {
+// `numeroReferencia` é o número que o usuário efetivamente clicou — importa
+// porque `estado.numerosReservados` pode juntar vários números que este
+// navegador reservou em LOTES DIFERENTES (ver retomarEnvioComprovante), cada
+// um com seu próprio horário. Sem isso, o contador sempre usava o primeiro
+// número da lista por ordem numérica (não o clicado), e podia mostrar "prazo
+// esgotado" pra um número que na verdade ainda nem venceu — só porque outro
+// número do mesmo lote, reservado antes, já tinha vencido.
+function abrirModalPix(numeroReferencia) {
   estado.etapaModal = 'pix';
   var c = estado.config;
   var valor = (c.valor_numero || 15) * estado.numerosReservados.length;
@@ -518,24 +525,31 @@ function abrirModalPix() {
   // tsReserva pra página pública, por privacidade) — se este navegador não
   // reservou (ex.: reabriu de outro aparelho) ou é uma reserva de antes
   // dessa funcionalidade, simplesmente não mostra o contador, sem travar nada
-  var primeiro = estado.meusNumeros[estado.numerosReservados[0]] || {};
+  var primeiro = estado.meusNumeros[numeroReferencia || estado.numerosReservados[0]] || {};
   var tsReserva = primeiro.tsReserva;
   var minutosPrazo = c.tempo_reserva_minutos || 30;
+  // mais de um número no card e cada um pode ter vencimento diferente —
+  // deixa isso explícito no texto, pra não parecer que o prazo mostrado
+  // vale igual pra todos
+  var avisoLote = estado.numerosReservados.length > 1
+    ? ' (prazo do número ' + (numeroReferencia || estado.numerosReservados[0]) + ' — os outros do lote podem vencer em horário diferente)'
+    : '';
 
   // o botão "cancelar e escolher outro" só aparece se ESTE navegador tem o
-  // código de todos os números do lote (ver rifaCancelarReservaPropria,
-  // backend.gs) — sem isso, oferecer "cancelar" pra uma reserva que não é
-  // deste navegador é confuso: o backend recusa certo (testado), mas mostrar
-  // a opção parece uma falha mesmo não sendo. Reabrir pra PAGAR continua
-  // liberado pra qualquer navegador (ver comentário de retomarEnvioComprovante)
-  // — só o cancelamento é que exige ser o dono.
-  var souDono = estado.numerosReservados.every(function (n) {
-    return estado.meusNumeros[n] && estado.meusNumeros[n].codigo;
-  });
+  // código do número que está sendo exibido (`numeroReferencia`) — não do
+  // lote inteiro, já que agora o cancelamento afeta só esse número (ver
+  // cancelarReservaEEscolherOutro). Sem o código, oferecer "cancelar" pra
+  // uma reserva que não é deste navegador é confuso: o backend recusa certo
+  // (testado), mas mostrar a opção parece uma falha mesmo não sendo. Reabrir
+  // pra PAGAR continua liberado pra qualquer navegador (ver comentário de
+  // retomarEnvioComprovante) — só o cancelamento é que exige ser o dono.
+  var numeroDoCard = numeroReferencia || estado.numerosReservados[0];
+  var souDono = !!(estado.meusNumeros[numeroDoCard] && estado.meusNumeros[numeroDoCard].codigo);
 
   document.getElementById('modalConteudo').innerHTML =
     '<h3>Número(s) ' + estado.numerosReservados.join(', ') + ' reservado(s) ✅</h3>' +
-    (tsReserva ? '<p id="infoReservaTimer" style="color:#c7cedd; font-size:0.9rem; margin:-8px 0 14px;"></p>' : '') +
+    (tsReserva ? '<p id="infoReservaTimer" style="color:#c7cedd; font-size:0.9rem; margin:-8px 0 2px;"></p>' : '') +
+    (tsReserva && avisoLote ? '<p style="color:#8a93a8; font-size:0.78rem; margin:0 0 14px;">' + avisoLote.trim() + '</p>' : '') +
     '<label>Seu nome</label>' +
     '<input type="text" id="campoNomePix" placeholder="Nome completo" value="' + escaparAtributo(estado.nomeComprador) + '">' +
     '<label>Telefone de contato (com DDD)</label>' +
@@ -612,48 +626,44 @@ function abrirModalPix() {
   });
   document.getElementById('btnEnviarComprovante').addEventListener('click', enviarComprovante);
   if (souDono) {
-    document.getElementById('btnCancelarReservaPropria').addEventListener('click', cancelarReservaEEscolherOutro);
+    document.getElementById('btnCancelarReservaPropria').addEventListener('click', function () {
+      cancelarReservaEEscolherOutro(numeroDoCard);
+    });
   }
   abrirOverlay();
 }
 
-// Desiste da reserva ANTES de mandar o comprovante — libera o(s) número(s)
-// na hora pra qualquer pessoa (inclusive quem está cancelando) escolher
-// outro. Só funciona enquanto o status ainda é 'reservado' (sem comprovante
+// Desiste da reserva ANTES de mandar o comprovante — libera o número na
+// hora pra qualquer pessoa (inclusive quem está cancelando) escolher outro.
+// Só funciona enquanto o status ainda é 'reservado' (sem comprovante
 // enviado) — o backend (rifaCancelarReservaPropria) recusa depois disso, e
-// aí é preciso falar com quem organiza a rifa. Cancela todos os números do
-// lote de uma vez (foram reservados juntos) — se algum já tiver avançado de
-// status em outra aba/dispositivo nesse meio-tempo, essa chamada específica
-// falha silenciosamente pra ELE, mas carregarGrade() no final sempre mostra
-// o estado real, então nada fica "fantasma" na tela.
-async function cancelarReservaEEscolherOutro() {
-  if (!confirm('Cancelar a reserva do(s) número(s) ' + estado.numerosReservados.join(', ') + ' e deixá-lo(s) livre(s) pra escolher outro(s)?')) return;
+// aí é preciso falar com quem organiza a rifa.
+//
+// Cancela só o número PASSADO como argumento — nunca o lote inteiro
+// (`estado.numerosReservados` pode ter outros números reservados em lotes
+// diferentes, em horários diferentes, só agrupados na mesma tela por
+// conveniência; ver `abrirModalPix`/`retomarEnvioComprovante`). Cancelar o
+// lote inteiro ao desistir de UM número surpreenderia quem só queria
+// liberar aquele — a pessoa pode reabrir os outros números do lote (clicando
+// neles de novo, verdes) e decidir cancelar cada um separadamente.
+async function cancelarReservaEEscolherOutro(numero) {
+  if (!confirm('Cancelar a reserva do número ' + numero + ' e deixá-lo livre pra escolher outro?')) return;
 
   var btn = document.getElementById('btnCancelarReservaPropria');
   btn.disabled = true;
   btn.innerHTML = '<span class="spinner"></span> Cancelando…';
 
-  // nunca falha "de vez" aqui — cada número do lote é tentado, e nem um erro
-  // de rede num deles impede os outros de tentar. O que muda é o aviso no
-  // final: sem isso, um cancelamento recusado (ex.: número que não foi
-  // reservado por ESTE navegador) fechava o modal em silêncio, como se
-  // tivesse funcionado — quem clicou não tinha como saber se deu certo.
-  var recusados = [];
-  await Promise.all(estado.numerosReservados.map(function (n) {
-    var codigo = (estado.meusNumeros[n] && estado.meusNumeros[n].codigo) || '';
-    return chamarGas({ acao: 'rifaCancelarReservaPropria', numero: n, codigo: codigo })
-      .then(function (r) { if (!r.ok) recusados.push(n); })
-      .catch(function () { recusados.push(n); });
-  }));
+  var codigo = (estado.meusNumeros[numero] && estado.meusNumeros[numero].codigo) || '';
+  var r = await chamarGas({ acao: 'rifaCancelarReservaPropria', numero: numero, codigo: codigo }).catch(function () { return { ok: false }; });
 
   fecharModal();
-  estado.numerosReservados = [];
+  estado.numerosReservados = estado.numerosReservados.filter(function (n) { return n !== numero; });
   await carregarGrade();
-  if (recusados.length) {
+  if (!r.ok) {
     alert(
-      'Não foi possível cancelar o(s) número(s) ' + recusados.join(', ') + '. ' +
+      'Não foi possível cancelar o número ' + numero + '. ' +
       'Isso acontece quando a reserva já não é mais deste navegador (ex.: foi feita noutro aparelho) ' +
-      'ou já passou da fase de reserva. Os números continuam como estavam — fale com quem organiza a rifa se precisar de ajuda.'
+      'ou já passou da fase de reserva. O número continua como estava — fale com quem organiza a rifa se precisar de ajuda.'
     );
   }
   renderizarBarra();

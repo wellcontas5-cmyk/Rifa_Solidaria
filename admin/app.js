@@ -157,6 +157,7 @@ var MAPA_CAMPOS_CONFIG = {
   cfgSorteioPercentual: 'sorteio_percentual_gatilho',
   cfgSorteioData: 'sorteio_data_hora',
   cfgAdminEmail: 'admin_email',
+  cfgContatoNome: 'contato_nome',
   cfgContatoWhatsapp: 'contato_whatsapp'
 };
 

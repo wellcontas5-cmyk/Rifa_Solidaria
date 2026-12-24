@@ -85,6 +85,13 @@ function escaparAtributo(v) {
   return (v || '').toString().replace(/&/g, '&amp;').replace(/"/g, '&quot;');
 }
 
+// pra texto inserido via innerHTML (não atributo) — escapa também < e >, que
+// escaparAtributo não cobre; usado em campos de Config que o admin digita e
+// que viram texto solto na página (nome de contato, etc.)
+function escaparHtml(v) {
+  return (v || '').toString().replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
 function formatarMoeda(v) {
   return 'R$ ' + Number(v).toFixed(2).replace('.', ',');
 }
@@ -130,7 +137,8 @@ function renderizarRegras() {
   var contatoEl = document.getElementById('regraContato');
   if (c.contato_whatsapp) {
     contatoEl.style.display = 'block';
-    contatoEl.innerHTML = '💬 Dúvidas? Chama no WhatsApp: <b>' + c.contato_whatsapp + '</b>';
+    var quem = c.contato_nome ? ' ' + escaparHtml(c.contato_nome) : '';
+    contatoEl.innerHTML = '💬 Dúvidas? Chama' + quem + ' no WhatsApp: <b>' + escaparHtml(c.contato_whatsapp) + '</b>';
   } else {
     contatoEl.style.display = 'none';
   }
@@ -317,23 +325,22 @@ function tratarCliqueNumero(numero) {
 
 // clicou no PRÓPRIO número ainda "reservado" (amarelo pra todo mundo, verde
 // só pra este navegador) — reabre direto o passo 2 (Pix + comprovante) pra
-// preencher nome/telefone e enviar o comprovante. Também junta, no mesmo
-// card, outros números que este navegador tenha reservados pendentes (ex.:
-// reservou em lotes separados) — nunca mistura com números de OUTRA pessoa,
-// porque isso só é chamado quando estado.meusNumeros[numero] já existe (ver
-// tratarCliqueNumero).
+// preencher nome/telefone e enviar o comprovante.
+//
+// Trata SEMPRE só esse número sozinho — mesmo que este navegador tenha
+// outro número pendente de um lote diferente, reservado em outro momento.
+// Antes juntava todos os números pendentes do navegador no mesmo card
+// (`meusPendentes`), o que gerava confusão real: números reservados em
+// horários diferentes apareciam somados num card só, com um valor total
+// que misturava os dois e um prazo que só valia pra um deles de verdade.
+// Cada reserva — mesmo do mesmo navegador — é tratada separada daqui pra
+// frente; só ficam juntas no mesmo card quando foram reservadas JUNTAS,
+// no mesmo clique (ver `confirmarReserva`, que reserva `estado.selecionados`
+// de uma vez só — aí sim é uma reserva única de verdade, com o mesmo
+// horário pros dois).
 function retomarEnvioComprovante(numero) {
-  var meusPendentes = estado.grade
-    .filter(function (g) { return g.status === 'reservado' && estado.meusNumeros[g.numero]; })
-    .map(function (g) { return g.numero; });
-  // se o mesmo navegador tiver reservado números em lotes diferentes com
-  // nome/telefone diferentes (ex.: corrigiu um erro de digitação depois),
-  // o lote inteiro reenviado agora usa o nome/telefone do número que foi
-  // CLICADO — aceitável aqui porque mesmo navegador = mesma pessoa na
-  // prática, e o comprovante enviado mostra os dois de qualquer forma pro
-  // admin conferir manualmente antes de confirmar.
   var dados = estado.meusNumeros[numero] || {};
-  estado.numerosReservados = meusPendentes.length ? meusPendentes : [numero];
+  estado.numerosReservados = [numero];
   estado.nomeComprador = dados.nome;
   estado.telefoneComprador = dados.telefone;
   estado.ehWhatsappComprador = dados.ehWhatsapp;
@@ -359,7 +366,7 @@ function abrirModalInfoNumero(item) {
     (encerrada ? '<p style="color:#facc15; font-weight:700;">Rifa encerrada — sorteio já realizado.</p>' : '') +
     '<p style="color:#c7cedd;">' + (rotulos[item.status] || item.status) + '</p>' +
     (mostrarTimer ? '<p id="infoReservaTimerOutro" style="color:#c7cedd; font-size:0.9rem; margin:-4px 0 10px;"></p>' : '') +
-    (item.nome ? '<p>Reservado por: <b>' + item.nome + '</b></p>' : (item.status !== 'disponivel' ? '<p style="color:#8a93a8;">Sem nome informado.</p>' : '')) +
+    (item.nome ? '<p>Reservado por: <b>' + escaparHtml(item.nome) + '</b></p>' : (item.status !== 'disponivel' ? '<p style="color:#8a93a8;">Sem nome informado.</p>' : '')) +
     '<button class="btn btn-primario" id="btnFecharInfoNumero" style="width:100%; margin-top:10px;">Fechar</button>';
   document.getElementById('btnFecharInfoNumero').addEventListener('click', fecharModal);
   if (mostrarTimer) iniciarContadorReserva(item.expiraEm, 'infoReservaTimerOutro');
@@ -509,13 +516,13 @@ async function confirmarReserva(abrirPixDepois, btnClicado) {
 // MODAL — passo 2: Pix + comprovante
 // ───────────────────────────
 
-// `numeroReferencia` é o número que o usuário efetivamente clicou — importa
-// porque `estado.numerosReservados` pode juntar vários números que este
-// navegador reservou em LOTES DIFERENTES (ver retomarEnvioComprovante), cada
-// um com seu próprio horário. Sem isso, o contador sempre usava o primeiro
-// número da lista por ordem numérica (não o clicado), e podia mostrar "prazo
-// esgotado" pra um número que na verdade ainda nem venceu — só porque outro
-// número do mesmo lote, reservado antes, já tinha vencido.
+// `numeroReferencia` é o número que o usuário efetivamente clicou. Hoje em
+// dia `estado.numerosReservados` só tem mais de um número quando todos foram
+// reservados JUNTOS, no mesmo clique (ver `confirmarReserva`) — nesse caso
+// compartilham o mesmo `tsReserva` de verdade, então usar o primeiro ou o
+// `numeroReferencia` dá no mesmo. O parâmetro existe mesmo assim porque
+// `retomarEnvioComprovante` sempre passa o número clicado explicitamente,
+// deixando claro de qual reserva o card está falando.
 function abrirModalPix(numeroReferencia) {
   estado.etapaModal = 'pix';
   var c = estado.config;
@@ -528,12 +535,6 @@ function abrirModalPix(numeroReferencia) {
   var primeiro = estado.meusNumeros[numeroReferencia || estado.numerosReservados[0]] || {};
   var tsReserva = primeiro.tsReserva;
   var minutosPrazo = c.tempo_reserva_minutos || 30;
-  // mais de um número no card e cada um pode ter vencimento diferente —
-  // deixa isso explícito no texto, pra não parecer que o prazo mostrado
-  // vale igual pra todos
-  var avisoLote = estado.numerosReservados.length > 1
-    ? ' (prazo do número ' + (numeroReferencia || estado.numerosReservados[0]) + ' — os outros do lote podem vencer em horário diferente)'
-    : '';
 
   // o botão "cancelar e escolher outro" só aparece se ESTE navegador tem o
   // código do número que está sendo exibido (`numeroReferencia`) — não do
@@ -548,8 +549,7 @@ function abrirModalPix(numeroReferencia) {
 
   document.getElementById('modalConteudo').innerHTML =
     '<h3>Número(s) ' + estado.numerosReservados.join(', ') + ' reservado(s) ✅</h3>' +
-    (tsReserva ? '<p id="infoReservaTimer" style="color:#c7cedd; font-size:0.9rem; margin:-8px 0 2px;"></p>' : '') +
-    (tsReserva && avisoLote ? '<p style="color:#8a93a8; font-size:0.78rem; margin:0 0 14px;">' + avisoLote.trim() + '</p>' : '') +
+    (tsReserva ? '<p id="infoReservaTimer" style="color:#c7cedd; font-size:0.9rem; margin:-8px 0 14px;"></p>' : '') +
     '<label>Seu nome</label>' +
     '<input type="text" id="campoNomePix" placeholder="Nome completo" value="' + escaparAtributo(estado.nomeComprador) + '">' +
     '<label>Telefone de contato (com DDD)</label>' +
@@ -560,7 +560,7 @@ function abrirModalPix(numeroReferencia) {
     '</label>' +
     '<p>Pague <b>' + formatarMoeda(valor) + '</b> via Pix e envie o comprovante abaixo:</p>' +
     '<div class="pix-box">' +
-    '<div><b>Titular:</b> ' + (c.pix_nome || '') + '</div>' +
+    '<div><b>Titular:</b> ' + escaparHtml(c.pix_nome) + '</div>' +
     '<button class="btn btn-secundario" id="btnCopiarPix">Copiar chave Pix</button>' +
     '</div>' +
     '<label style="margin-top:18px; display:block;">Comprovante do pagamento</label>' +

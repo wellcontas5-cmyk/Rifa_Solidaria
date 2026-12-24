@@ -57,6 +57,17 @@
     vertical-align: middle; margin-right: 6px;
   }
   @keyframes girar { to { transform: rotate(360deg); } }
+  .grade-fotos { display: flex; flex-wrap: wrap; gap: 10px; margin: 6px 0 4px; }
+  .grade-fotos .opcao-foto {
+    width: 92px; cursor: pointer; border: 2px solid var(--borda); border-radius: 10px;
+    padding: 4px; background: var(--card); text-align: center;
+  }
+  .grade-fotos .opcao-foto img {
+    width: 100%; height: 80px; object-fit: cover; border-radius: 6px; display: block;
+  }
+  .grade-fotos .opcao-foto span { display: block; font-size: 0.75rem; margin-top: 4px; color: #c7cedd; }
+  .grade-fotos .opcao-foto.selecionada { border-color: var(--marca); box-shadow: 0 0 0 1px var(--marca); }
+  .grade-fotos .opcao-foto.selecionada span { color: var(--marca); font-weight: 700; }
 </style>
 </head>
 <body>
@@ -260,8 +271,9 @@
     <input type="text" id="cfgProdutoTitulo" placeholder="Ex.: Kit Natura Ekos Maracujá">
     <label>Descrição do produto</label>
     <input type="text" id="cfgProdutoDescricao" placeholder="Descrição curta do prêmio">
-    <label>Foto do produto — escolha entre as fotos já publicadas no projeto (pra usar uma nova, peça pra adicionar em assets/ e publicar)</label>
-    <select id="cfgProdutoFotoUrl"></select>
+    <label>Foto do produto — toque numa das fotos já publicadas no projeto (pra usar uma nova, peça pra adicionar em assets/ e publicar)</label>
+    <input type="hidden" id="cfgProdutoFotoUrl">
+    <div class="grade-fotos" id="gradeFotosProduto"></div>
 
     <label style="margin-top:18px;">Chave Pix</label>
     <input type="text" id="cfgPixChave" placeholder="Chave Pix copia-e-cola">
@@ -274,8 +286,9 @@
 
     <label style="margin-top:18px;">Nome de quem a rifa ajuda (opcional)</label>
     <input type="text" id="cfgSogroNome" placeholder="Ex.: João">
-    <label>Foto (Seu Elias) — escolha entre as fotos já publicadas no projeto</label>
-    <select id="cfgSogroFotoUrl"></select>
+    <label>Foto de quem a rifa ajuda — toque numa das fotos já publicadas no projeto</label>
+    <input type="hidden" id="cfgSogroFotoUrl">
+    <div class="grade-fotos" id="gradeFotosSogro"></div>
     <label>Relato / história (deixe vazio pra não mostrar esse bloco)</label>
     <input type="text" id="cfgSogroHistoria" placeholder="O relato que aparece na página">
 

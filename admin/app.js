@@ -158,29 +158,49 @@ var MAPA_CAMPOS_CONFIG = {
   cfgContatoWhatsapp: 'contato_whatsapp'
 };
 
-// popula os dois <select> de foto com as opções já publicadas em
-// assets/manifest_fotos.json — pra usar uma foto nova numa campanha nova,
-// peça pra adicionar o arquivo em assets/ e incluir a entrada no manifesto
-async function carregarManifestoFotos() {
-  var selProduto = document.getElementById('cfgProdutoFotoUrl');
-  var selSogro = document.getElementById('cfgSogroFotoUrl');
-  function preencherSelect(sel, lista) {
-    sel.innerHTML = '';
-    (lista || []).forEach(function (item) {
-      var opt = document.createElement('option');
-      opt.value = item.arquivo;
-      opt.textContent = item.rotulo || item.arquivo;
-      sel.appendChild(opt);
+// monta a grade de miniaturas clicáveis com as fotos já publicadas em
+// assets/manifest_fotos.json (não um <select> de texto) — o admin precisa
+// VER a foto antes de escolher, não só um rótulo. Pra usar uma foto nova
+// numa campanha nova, peça pra adicionar o arquivo em assets/ e incluir a
+// entrada no manifesto.
+function montarGradeFotos(gradeId, inputId, lista) {
+  var grade = document.getElementById(gradeId);
+  var input = document.getElementById(inputId);
+  grade.innerHTML = '';
+  (lista || []).forEach(function (item) {
+    var opcao = document.createElement('div');
+    opcao.className = 'opcao-foto';
+    opcao.innerHTML = '<img src="../assets/' + item.arquivo + '" alt=""><span>' + (item.rotulo || item.arquivo) + '</span>';
+    opcao.addEventListener('click', function () {
+      input.value = item.arquivo;
+      input.dispatchEvent(new Event('change'));
+      marcarFotoSelecionada(gradeId, item.arquivo);
     });
-  }
+    opcao.dataset.arquivo = item.arquivo;
+    grade.appendChild(opcao);
+  });
+  marcarFotoSelecionada(gradeId, input.value);
+}
+
+// destaca com borda a miniatura cujo arquivo bate com o valor salvo —
+// chamada tanto no clique quanto depois que a Config carregada preenche o
+// <input type="hidden"> (preencherFormularioConfig)
+function marcarFotoSelecionada(gradeId, valor) {
+  var grade = document.getElementById(gradeId);
+  Array.prototype.forEach.call(grade.children, function (opcao) {
+    opcao.classList.toggle('selecionada', opcao.dataset.arquivo === valor);
+  });
+}
+
+async function carregarManifestoFotos() {
   try {
     var r = await fetch('../assets/manifest_fotos.json');
     var manifesto = await r.json();
-    preencherSelect(selProduto, manifesto.produto);
-    preencherSelect(selSogro, manifesto.sogro);
+    montarGradeFotos('gradeFotosProduto', 'cfgProdutoFotoUrl', manifesto.produto);
+    montarGradeFotos('gradeFotosSogro', 'cfgSogroFotoUrl', manifesto.sogro);
   } catch (e) {
-    // sem manifesto (ou falha de rede) — mantém o select vazio; o site
-    // público já cai no fallback de assets/produto_foto.jpg / sogro_foto.jpg
+    // sem manifesto (ou falha de rede) — grade fica vazia; o site público
+    // já cai no fallback de assets/produto_foto.jpg / sogro_foto.jpg
   }
 }
 
@@ -190,6 +210,14 @@ function preencherFormularioConfig(cfg) {
     var el = document.getElementById(idCampo);
     if (el && cfg[chave] !== undefined) el.value = cfg[chave];
   });
+  // sincroniza o destaque visual da grade de fotos com o valor que acabou de
+  // ser carregado da Config (carregarManifestoFotos já rodou antes e marcou
+  // com a grade ainda vazia) — se o valor salvo for um link antigo do Drive
+  // (de antes da migração pro seletor local), nenhuma miniatura bate e a
+  // grade fica sem destaque, o que é o comportamento certo: avisa visualmente
+  // que precisa escolher uma foto de novo
+  marcarFotoSelecionada('gradeFotosProduto', document.getElementById('cfgProdutoFotoUrl').value);
+  marcarFotoSelecionada('gradeFotosSogro', document.getElementById('cfgSogroFotoUrl').value);
   var numero = Number(cfg.campanha_numero) || 1;
   document.getElementById('indicadorCampanha').textContent =
     '📋 Campanha ' + numero + (cfg.campanha_pasta_atual ? ' — pasta "' + cfg.campanha_pasta_atual + '"' : '');
@@ -256,8 +284,11 @@ function agendarSalvarConfigAutomatico() {
 Object.keys(MAPA_CAMPOS_CONFIG).forEach(function (idCampo) {
   var el = document.getElementById(idCampo);
   if (!el) return;
-  // <select> (fotos) não dispara 'input' de forma confiável em todo navegador — 'change' cobre os dois casos
-  el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', agendarSalvarConfigAutomatico);
+  // <input type="hidden"> das fotos (preenchido por clique na grade de
+  // miniaturas, via dispatchEvent) e <select> não disparam 'input' de forma
+  // confiável em todo navegador — 'change' cobre os dois casos
+  var usaChange = el.tagName === 'SELECT' || el.type === 'hidden';
+  el.addEventListener(usaChange ? 'change' : 'input', agendarSalvarConfigAutomatico);
 });
 
 document.getElementById('btnReiniciarCampanha').addEventListener('click', async function () {

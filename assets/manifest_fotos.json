@@ -1,8 +1,8 @@
 {
   "produto": [
-    { "arquivo": "produto_foto.jpg", "rotulo": "Foto do produto (campanha atual)" }
+    { "arquivo": "produto_foto.jpg", "rotulo": "Foto 1" }
   ],
   "sogro": [
-    { "arquivo": "sogro_foto.jpg", "rotulo": "Foto do Seu Elias (campanha atual)" }
+    { "arquivo": "sogro_foto.jpg", "rotulo": "Foto 1" }
   ]
 }

@@ -107,7 +107,7 @@ function renderizarCabecalho() {
   document.getElementById('produtoTitulo').textContent = c.produto_titulo || '';
   document.getElementById('produtoDescricao').textContent = c.produto_descricao || '';
   document.getElementById('valorRodape').textContent = formatarMoeda(c.valor_numero || 15);
-  carregarImagemComRetry('produtoFoto', urlImagemDrive(c.produto_foto_url), '../assets/produto_foto.jpg');
+  carregarFotoLocal('produtoFoto', c.produto_foto_url, 'produto_foto.jpg');
   document.title = c.titulo_rifa || 'Rifa Solidária';
   renderizarHistoria();
   renderizarRegras();
@@ -135,48 +135,16 @@ function extrairIdDrive(url) {
   return m ? m[1] : '';
 }
 
-// um link de compartilhamento do Drive (.../file/d/ID/view?usp=sharing) abre
-// uma PÁGINA de visualização, não a imagem crua — um <img src="..."> com esse
-// link não mostra nada. Se o campo contiver um link do Drive, converte para
-// o formato de imagem direta (lh3.googleusercontent.com); qualquer outra URL
-// (ex.: já é um link direto de imagem de outro lugar) passa sem alteração.
-// Pré-requisito: o arquivo no Drive precisa estar compartilhado como
-// "Qualquer pessoa com o link" (modo Leitor) — senão a imagem não carrega.
-function urlImagemDrive(url) {
-  if (!url) return url;
-  var id = extrairIdDrive(url);
-  return id ? 'https://lh3.googleusercontent.com/d/' + id + '=s1000' : url;
-}
-
-// O lh3.googleusercontent.com/d/<id> é um atalho não-oficial do Google (não
-// existe API pública pra isso) e de vez em quando falha sozinho por alguns
-// segundos sem motivo aparente (confirmado testando a MESMA url repetidas
-// vezes seguidas: falha uma vez, funciona normal logo em seguida) — não é
-// problema de permissão do arquivo nem do nosso código. Pra não sumir com a
-// foto por causa de uma falha passageira, tenta de novo (com um parâmetro
-// que força o navegador a não usar a tentativa falha em cache) antes de
-// desistir e cair no fallback local.
-function carregarImagemComRetry(elId, url, fallback, tentativasRestantes) {
+// As fotos do produto e do Elias agora vêm de assets/ (escolhidas no admin
+// num <select> de arquivos já publicados no projeto, ver manifest_fotos.json)
+// — não dependem mais do atalho não-oficial do Drive (lh3.googleusercontent.com),
+// que falhava de forma intermitente. nomeArquivo vem da Config; se vier vazio
+// (campanha antiga, antes dessa mudança) cai no nome padrão.
+function carregarFotoLocal(elId, nomeArquivo, nomePadrao) {
   var el = document.getElementById(elId);
-  // desfaz um display:none de uma tentativa anterior (própria página ou
-  // config antiga) — sem isso, uma vez escondida por uma falha passageira,
-  // a imagem não voltava a aparecer nem quando a troca pra uma URL nova
-  // (ou a mesma, numa nova tentativa) dava certo
   el.style.display = '';
-  if (!url) { el.onerror = null; el.src = fallback; return; }
-  if (tentativasRestantes === undefined) tentativasRestantes = 2;
-  el.onerror = function () {
-    if (tentativasRestantes > 0) {
-      setTimeout(function () {
-        var separador = url.indexOf('?') === -1 ? '?' : '&';
-        carregarImagemComRetry(elId, url + separador + '_retry=' + Date.now(), fallback, tentativasRestantes - 1);
-      }, 1200);
-    } else {
-      el.onerror = function () { el.style.display = 'none'; }; // se até o fallback local falhar, aí sim esconde
-      el.src = fallback;
-    }
-  };
-  el.src = url;
+  el.onerror = function () { el.style.display = 'none'; };
+  el.src = '../assets/' + (nomeArquivo || nomePadrao);
 }
 
 function renderizarVencedor() {
@@ -264,8 +232,8 @@ function renderizarHistoria() {
   document.getElementById('cardHistoria').style.display = 'flex';
   if (c.sogro_nome) document.getElementById('sogroTitulo').textContent = 'A história de ' + c.sogro_nome;
   document.getElementById('sogroHistoria').textContent = c.sogro_historia;
-  // usa a foto já salva no projeto por padrão; Config.sogro_foto_url permite trocar sem mexer em código
-  carregarImagemComRetry('sogroFoto', urlImagemDrive(c.sogro_foto_url), '../assets/sogro_foto.jpg');
+  // escolhida no admin entre as fotos já publicadas em assets/ (ver manifest_fotos.json)
+  carregarFotoLocal('sogroFoto', c.sogro_foto_url, 'sogro_foto.jpg');
 }
 
 function renderizarSelo() {

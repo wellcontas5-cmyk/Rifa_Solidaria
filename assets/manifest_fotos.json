@@ -1,0 +1,8 @@
+{
+  "produto": [
+    { "arquivo": "produto_foto.jpg", "rotulo": "Foto do produto (campanha atual)" }
+  ],
+  "sogro": [
+    { "arquivo": "sogro_foto.jpg", "rotulo": "Foto do Seu Elias (campanha atual)" }
+  ]
+}

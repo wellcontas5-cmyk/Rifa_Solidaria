@@ -123,6 +123,7 @@ document.getElementById('btnEntrar').addEventListener('click', async function ()
     var cfg = await chamarGas({ acao: 'rifaAdminGetConfig' });
     if (!cfg.ok) { erroEl.textContent = 'Token inválido.'; btn.disabled = false; btn.textContent = original; return; }
     estado.valorNumero = Number(cfg.valor_numero) || 15;
+    await carregarManifestoFotos();
     preencherFormularioConfig(cfg);
     localStorage.setItem('rifa_admin_token', token);
     document.getElementById('telaLogin').style.display = 'none';
@@ -156,6 +157,32 @@ var MAPA_CAMPOS_CONFIG = {
   cfgAdminEmail: 'admin_email',
   cfgContatoWhatsapp: 'contato_whatsapp'
 };
+
+// popula os dois <select> de foto com as opções já publicadas em
+// assets/manifest_fotos.json — pra usar uma foto nova numa campanha nova,
+// peça pra adicionar o arquivo em assets/ e incluir a entrada no manifesto
+async function carregarManifestoFotos() {
+  var selProduto = document.getElementById('cfgProdutoFotoUrl');
+  var selSogro = document.getElementById('cfgSogroFotoUrl');
+  function preencherSelect(sel, lista) {
+    sel.innerHTML = '';
+    (lista || []).forEach(function (item) {
+      var opt = document.createElement('option');
+      opt.value = item.arquivo;
+      opt.textContent = item.rotulo || item.arquivo;
+      sel.appendChild(opt);
+    });
+  }
+  try {
+    var r = await fetch('../assets/manifest_fotos.json');
+    var manifesto = await r.json();
+    preencherSelect(selProduto, manifesto.produto);
+    preencherSelect(selSogro, manifesto.sogro);
+  } catch (e) {
+    // sem manifesto (ou falha de rede) — mantém o select vazio; o site
+    // público já cai no fallback de assets/produto_foto.jpg / sogro_foto.jpg
+  }
+}
 
 function preencherFormularioConfig(cfg) {
   Object.keys(MAPA_CAMPOS_CONFIG).forEach(function (idCampo) {
@@ -228,7 +255,9 @@ function agendarSalvarConfigAutomatico() {
 }
 Object.keys(MAPA_CAMPOS_CONFIG).forEach(function (idCampo) {
   var el = document.getElementById(idCampo);
-  if (el) el.addEventListener('input', agendarSalvarConfigAutomatico);
+  if (!el) return;
+  // <select> (fotos) não dispara 'input' de forma confiável em todo navegador — 'change' cobre os dois casos
+  el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', agendarSalvarConfigAutomatico);
 });
 
 document.getElementById('btnReiniciarCampanha').addEventListener('click', async function () {

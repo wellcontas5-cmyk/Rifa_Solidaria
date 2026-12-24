@@ -155,6 +155,8 @@ function renderizarCabecalho() {
   document.getElementById('produtoTitulo').textContent = c.produto_titulo || '';
   document.getElementById('produtoDescricao').textContent = c.produto_descricao || '';
   document.getElementById('valorRodape').textContent = formatarMoeda(c.valor_numero || 15);
+  var anoEl = document.getElementById('anoRodape');
+  if (anoEl) anoEl.textContent = new Date().getFullYear();
   carregarFotoLocal('produtoFoto', c.produto_foto_url, 'produto_foto.jpg');
   document.title = c.titulo_rifa || 'Rifa Solidária';
   renderizarHistoria();

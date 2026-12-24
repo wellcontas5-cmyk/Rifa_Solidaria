@@ -349,27 +349,36 @@ document.getElementById('btnPublicar').addEventListener('click', async function 
     if (!confirm('Tirar a rifa do ar? Quem acessar o link vai ver uma tela de "fora do ar" até você publicar de novo. Nada é apagado — o rascunho e a última versão publicada continuam salvos. Essa ação pede o PIN.')) return;
     var pinDespublicar = await pedirPin('Digite seu PIN atual pra tirar a rifa do ar:');
     if (!pinDespublicar) return;
+    // atualizarStatusPublicacao() tem que rodar DEPOIS do comSpinner terminar
+    // — ele restaura o innerHTML original do botão no finally, então
+    // chamar aqui dentro seria sobrescrito e o botão ficaria com o texto
+    // antigo (ex.: classe nova mas texto "Tirar do ar" preso, mesmo já
+    // publicado de novo)
+    var sucesso1 = false;
     await comSpinner(btn, 'Tirando do ar…', async function () {
       var r = await chamarGas({ acao: 'rifaAdminDespublicar', pin: pinDespublicar });
       if (!r.ok) { avisoEl.style.color = '#fca5a5'; avisoEl.textContent = r.erro || 'Erro ao tirar do ar.'; return; }
       estado.publicado = false;
-      atualizarStatusPublicacao();
+      sucesso1 = true;
       avisoEl.style.color = '#22c55e';
       avisoEl.textContent = 'Fora do ar. O link agora mostra que a rifa está indisponível.';
     });
+    if (sucesso1) atualizarStatusPublicacao();
   } else {
     if (!confirm('Publicar o conteúdo atual? Tudo que está salvo como rascunho agora (título, produto, Pix, história, etc.) vai aparecer pra quem acessar o link. Essa ação pede o PIN.')) return;
     var pinPublicar = await pedirPin('Digite seu PIN atual pra publicar:');
     if (!pinPublicar) return;
+    var sucesso2 = false;
     await comSpinner(btn, 'Publicando…', async function () {
       var r = await chamarGas({ acao: 'rifaAdminPublicarConteudo', pin: pinPublicar });
       if (!r.ok) { avisoEl.style.color = '#fca5a5'; avisoEl.textContent = r.erro || 'Erro ao publicar.'; return; }
       estado.publicado = true;
       estado.publicadoEm = r.publicadoEm || new Date().toISOString();
-      atualizarStatusPublicacao();
+      sucesso2 = true;
       avisoEl.style.color = '#22c55e';
       avisoEl.textContent = 'Publicado! Já está no ar pra quem acessar o link.';
     });
+    if (sucesso2) atualizarStatusPublicacao();
   }
 });
 

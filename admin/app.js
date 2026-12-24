@@ -346,9 +346,11 @@ document.getElementById('btnPublicar').addEventListener('click', async function 
   var btn = this;
 
   if (estado.publicado) {
-    if (!confirm('Tirar a rifa do ar? Quem acessar o link vai ver uma tela de "fora do ar" até você publicar de novo. Nada é apagado — o rascunho e a última versão publicada continuam salvos.')) return;
+    if (!confirm('Tirar a rifa do ar? Quem acessar o link vai ver uma tela de "fora do ar" até você publicar de novo. Nada é apagado — o rascunho e a última versão publicada continuam salvos. Essa ação pede o PIN.')) return;
+    var pinDespublicar = await pedirPin('Digite seu PIN atual pra tirar a rifa do ar:');
+    if (!pinDespublicar) return;
     await comSpinner(btn, 'Tirando do ar…', async function () {
-      var r = await chamarGas({ acao: 'rifaAdminDespublicar' });
+      var r = await chamarGas({ acao: 'rifaAdminDespublicar', pin: pinDespublicar });
       if (!r.ok) { avisoEl.style.color = '#fca5a5'; avisoEl.textContent = r.erro || 'Erro ao tirar do ar.'; return; }
       estado.publicado = false;
       atualizarStatusPublicacao();
@@ -356,9 +358,11 @@ document.getElementById('btnPublicar').addEventListener('click', async function 
       avisoEl.textContent = 'Fora do ar. O link agora mostra que a rifa está indisponível.';
     });
   } else {
-    if (!confirm('Publicar o conteúdo atual? Tudo que está salvo como rascunho agora (título, produto, Pix, história, etc.) vai aparecer pra quem acessar o link.')) return;
+    if (!confirm('Publicar o conteúdo atual? Tudo que está salvo como rascunho agora (título, produto, Pix, história, etc.) vai aparecer pra quem acessar o link. Essa ação pede o PIN.')) return;
+    var pinPublicar = await pedirPin('Digite seu PIN atual pra publicar:');
+    if (!pinPublicar) return;
     await comSpinner(btn, 'Publicando…', async function () {
-      var r = await chamarGas({ acao: 'rifaAdminPublicarConteudo' });
+      var r = await chamarGas({ acao: 'rifaAdminPublicarConteudo', pin: pinPublicar });
       if (!r.ok) { avisoEl.style.color = '#fca5a5'; avisoEl.textContent = r.erro || 'Erro ao publicar.'; return; }
       estado.publicado = true;
       estado.publicadoEm = r.publicadoEm || new Date().toISOString();

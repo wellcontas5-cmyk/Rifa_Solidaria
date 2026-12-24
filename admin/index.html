@@ -121,6 +121,12 @@
   <h1>Rifa Solidária — Admin</h1>
   <p id="indicadorCampanha" style="margin:-8px 0 16px; color:#9aa4b8; font-size:0.9rem;"></p>
 
+  <div class="card" style="padding:14px 16px;">
+    <div id="statusPublicacao" style="font-size:0.85rem; color:#8a93a8; margin-bottom:10px;">Carregando…</div>
+    <button class="btn btn-primario" id="btnPublicar" style="width:100%;">📤 Publicar</button>
+    <div id="avisoPublicar" style="margin-top:10px; font-size:0.85rem;"></div>
+  </div>
+
   <div class="resumo-topo">
     <div class="stat"><b id="statVendidos">0</b>vendidos</div>
     <div class="stat"><b id="statPendentes">0</b>pendentes</div>
@@ -261,7 +267,7 @@
     <p style="color:#c7cedd; font-size:0.9rem; margin-top:0;">
       Tudo aqui já salva sozinho como rascunho — não precisa editar a planilha
       na mão. Mas só aparece pra quem acessa o link depois que você clicar em
-      "Publicar", lá embaixo.
+      "Publicar", lá no topo da página.
     </p>
 
     <label>Título da rifa</label>
@@ -310,10 +316,6 @@
 
     <button class="btn btn-primario" id="btnSalvarConfig" style="margin-top:16px; width:100%;">Salvar conteúdo</button>
     <div id="avisoConfig" style="margin-top:10px; font-size:0.85rem;"></div>
-    <hr style="border-color:#2a3550; margin:18px 0 14px;">
-    <div id="statusPublicacao" style="font-size:0.85rem; color:#8a93a8; margin-bottom:10px;">Carregando…</div>
-    <button class="btn btn-primario" id="btnPublicar" style="width:100%;">📤 Publicar</button>
-    <div id="avisoPublicar" style="margin-top:10px; font-size:0.85rem;"></div>
   </div>
 
   <div class="card" style="border-color:var(--erro);">

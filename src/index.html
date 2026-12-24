@@ -72,6 +72,15 @@
     background: var(--card-2);
   }
   .produto .info { flex: 1; min-width: 220px; }
+  .rotulo-premio {
+    display: block;
+    font-size: clamp(0.7rem, 2.4vw, 0.78rem);
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: #8a93a8;
+    margin-bottom: 4px;
+  }
   .produto .info h2 { margin: 0 0 8px; font-size: clamp(1.1rem, 4vw, 1.3rem); color: var(--marca-clara); }
   .produto .info p { margin: 0 0 4px; color: #d6dbe8; line-height: 1.5; font-size: clamp(0.88rem, 3vw, 1rem); }
   @media (max-width: 440px) {
@@ -81,14 +90,16 @@
   .selo-sorteio {
     display: block;
     width: fit-content;
+    max-width: 100%;
     margin: 8px auto 0;
     text-align: center;
     background: var(--marca);
     color: #06220f;
-    font-weight: 700;
-    padding: 6px 12px;
-    border-radius: 999px;
-    font-size: 0.85rem;
+    font-weight: 600;
+    padding: 6px 14px;
+    border-radius: 12px;
+    font-size: clamp(0.72rem, 2.6vw, 0.82rem);
+    line-height: 1.4;
   }
   .historia {
     display: flex;
@@ -207,15 +218,18 @@
     50% { transform: scale(1.08); }
   }
   .legenda {
-    display: flex;
-    gap: 16px;
-    flex-wrap: wrap;
-    font-size: 0.85rem;
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 6px 12px;
+    font-size: clamp(0.72rem, 2.6vw, 0.82rem);
     margin-bottom: 14px;
     color: #c7cedd;
   }
   .legenda span { display: flex; align-items: center; gap: 6px; }
-  .bolinha { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+  .bolinha { width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
+  @media (max-width: 380px) {
+    .legenda { grid-template-columns: 1fr; }
+  }
   .grade {
     display: grid;
     /* fixo em 10 colunas — forma um bloco retangular (10×N) em vez do
@@ -274,9 +288,9 @@
   .btn {
     border: none;
     border-radius: 10px;
-    padding: 12px 20px;
+    padding: clamp(9px, 2.6vw, 11px) clamp(12px, 3.6vw, 18px);
     font-weight: 700;
-    font-size: 1rem;
+    font-size: clamp(0.82rem, 3vw, 0.92rem);
     cursor: pointer;
   }
   .btn-primario { background: var(--marca); color: #06220f; }
@@ -302,10 +316,11 @@
     background: var(--card);
     border: 1px solid var(--borda);
     border-radius: 16px;
-    padding: 24px;
+    padding: clamp(16px, 5vw, 24px);
     width: 100%;
     max-height: 90vh;
     overflow-y: auto;
+    font-size: clamp(0.88rem, 3vw, 1rem);
   }
   /* X pra fechar o modal a qualquer momento (ex.: reservou e decidiu
      preencher os dados depois, sem perder o número — a reserva já foi
@@ -327,30 +342,30 @@
     justify-content: center;
   }
   .btn-fechar-x:hover { background: var(--borda); }
-  .modal h3 { margin-top: 0; color: var(--destaque); }
+  .modal h3 { margin-top: 0; color: var(--destaque); font-size: clamp(1rem, 3.6vw, 1.15rem); }
   .modal label {
     display: block;
-    font-size: 0.85rem;
+    font-size: clamp(0.78rem, 2.8vw, 0.85rem);
     color: #c7cedd;
-    margin: 14px 0 6px;
+    margin: 10px 0 5px;
   }
   .modal input[type=text], .modal input[type=tel] {
     width: 100%;
-    padding: 10px 12px;
+    padding: 9px 11px;
     border-radius: 8px;
     border: 1px solid var(--borda);
     background: var(--card-2);
     color: var(--texto);
-    font-size: 1rem;
+    font-size: clamp(0.88rem, 3vw, 1rem);
   }
   .pix-box {
     background: var(--card-2);
     border: 1px dashed var(--marca);
     border-radius: 10px;
-    padding: 12px;
-    margin-top: 14px;
+    padding: 10px;
+    margin-top: 12px;
     word-break: break-all;
-    font-size: 0.85rem;
+    font-size: clamp(0.78rem, 2.8vw, 0.85rem);
     color: #d6dbe8;
   }
   .pix-box button {
@@ -365,13 +380,14 @@
     letter-spacing: 0.04em;
   }
   .upload-area {
-    margin-top: 14px;
+    margin-top: 12px;
     border: 2px dashed var(--borda);
     border-radius: 10px;
-    padding: 16px;
+    padding: 14px;
     text-align: center;
     color: #c7cedd;
     cursor: pointer;
+    font-size: clamp(0.82rem, 2.8vw, 0.92rem);
   }
   .upload-area.preenchido { border-color: var(--marca); color: var(--marca); }
   .upload-area input { display: none; }
@@ -380,18 +396,19 @@
     border: 1px solid var(--alerta);
     color: #fcd34d;
     border-radius: 10px;
-    padding: 10px 12px;
-    font-size: 0.85rem;
-    margin-top: 12px;
+    padding: 8px 11px;
+    font-size: clamp(0.76rem, 2.6vw, 0.82rem);
+    line-height: 1.45;
+    margin-top: 10px;
   }
   .erro-msg {
     background: #2a1414;
     border: 1px solid var(--erro);
     color: #fca5a5;
     border-radius: 10px;
-    padding: 10px 12px;
-    font-size: 0.85rem;
-    margin-top: 12px;
+    padding: 8px 11px;
+    font-size: clamp(0.76rem, 2.6vw, 0.82rem);
+    margin-top: 10px;
     display: none;
   }
   .sucesso {
@@ -441,6 +458,7 @@
   <div class="card produto">
     <img id="produtoFoto" src="" alt="Produto sorteado" onerror="this.style.display='none'">
     <div class="info">
+      <span class="rotulo-premio">🎁 Prêmio do sorteio</span>
       <h2 id="produtoTitulo">—</h2>
       <p id="produtoDescricao"></p>
       <span class="selo-sorteio" id="seloSorteio">Sorteio: —</span>
@@ -467,9 +485,10 @@
     <summary><h2 style="display:inline;">📋 Como funciona</h2></summary>
     <ol>
       <li>Cada número custa <b id="regraValor">R$ 15</b>. Clique em quantos números quiser — o total soma automático.</li>
-      <li>Pra reservar, preencha <b>nome e WhatsApp</b> — é por aí que a gente confirma com você e avisa se for o sorteado.</li>
-      <li>Pague via <b>Pix</b> (a chave aparece na hora) e envie o <b>comprovante</b> direto pela página, no mesmo passo.</li>
-      <li>Sem comprovante, a reserva expira em <b id="regraTempo">30 minutos</b> e o número libera pra outra pessoa. <b>Com</b> comprovante enviado, o número fica travado até a confirmação — não expira, mesmo que demore.</li>
+      <li>Ao reservar, o número já fica travado só pra você por <b id="regraTempo">30 minutos</b> — nome, WhatsApp e comprovante você preenche depois, clicando de novo no número (ele aparece <b>verde</b> pra você).</li>
+      <li>Pague via <b>Pix</b> e envie o <b>comprovante</b> na mesma tela. Sem comprovante, a reserva expira no prazo acima e o número libera pra outra pessoa. <b>Com</b> comprovante enviado, o número fica travado até a confirmação — não expira, mesmo que demore.</li>
+      <li>Mudou de ideia? Enquanto não enviar o comprovante, dá pra cancelar a própria reserva e escolher outro número, direto pela mesma tela.</li>
+      <li>Número amarelo é de outra pessoa — clicando nele, dá pra ver quando a reserva expira, caso você queira tentar de novo mais tarde.</li>
       <li>A quantidade de números pode aumentar conforme a demanda — se esgotar, pode abrir um novo lote em breve.</li>
       <li>O sorteio é feito só entre os números <b>confirmados/pagos</b>, por um sorteador de números aleatório, com a data marcada perto do fim das vendas. O número sorteado aparece destacado bem aqui na página assim que sair.</li>
     </ol>

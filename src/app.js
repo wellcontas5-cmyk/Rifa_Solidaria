@@ -245,7 +245,7 @@ function renderizarHistoria() {
   var c = estado.config;
   if (!c.sogro_historia) return; // sem relato cadastrado ainda → bloco some
   document.getElementById('cardHistoria').style.display = 'flex';
-  if (c.sogro_nome) document.getElementById('sogroTitulo').textContent = 'A história de ' + c.sogro_nome;
+  if (c.sogro_nome) document.getElementById('sogroTitulo').textContent = 'A história de ' + c.sogro_nome + '...';
   document.getElementById('sogroHistoria').textContent = c.sogro_historia;
   // escolhida no admin entre as fotos já publicadas em assets/ (ver manifest_fotos.json)
   carregarFotoLocal('sogroFoto', c.sogro_foto_url, 'sogro_foto.jpg');
@@ -261,13 +261,15 @@ function renderizarSelo() {
     var d = new Date(c.sorteio_data_hora);
     var dataFmt = isNaN(d.getTime()) ? c.sorteio_data_hora :
       d.toLocaleDateString('pt-BR') + ' às ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-    selo.textContent = 'Sorteio marcado: ' + dataFmt + ' (' + (c.sorteio_metodo || 'sorteio ao vivo na própria plataforma') + ')';
+    // texto enxuto — a versão anterior ("Sorteio marcado: ... (método)") quebrava
+    // em 2-3 linhas na pílula verde em tela estreita e ficava poluído
+    selo.textContent = 'Sorteio: ' + dataFmt;
   } else {
     var total = estado.grade.length || Number(c.total_numeros) || 100;
     var vendidos = estado.grade.filter(function (n) { return n.status === 'vendido'; }).length;
     var gatilho = Number(c.sorteio_percentual_gatilho) || 95;
     var pct = Math.round((vendidos / total) * 100);
-    selo.textContent = 'Sorteio marcado quando atingir ' + gatilho + '% das vendas — hoje em ' + pct + '% (' + vendidos + '/' + total + ')';
+    selo.textContent = 'Sorteio em ' + gatilho + '% das vendas — hoje: ' + pct + '% (' + vendidos + '/' + total + ')';
   }
 }
 
@@ -347,13 +349,20 @@ function abrirModalInfoNumero(item) {
     vendido: 'Vendido (confirmado)'
   };
   var encerrada = rifaEncerrada();
+  // número reservado por OUTRA pessoa: mostra a contagem até o prazo acabar,
+  // pra quem está de olho nesse número saber quando tentar de novo. Só existe
+  // quando o backend manda expiraEm (reserva dentro do prazo, sem comprovante
+  // ainda) — reservas antigas, de antes dessa coluna existir, não têm.
+  var mostrarTimer = item.status === 'reservado' && item.expiraEm;
   document.getElementById('modalConteudo').innerHTML =
     '<h3>Número ' + item.numero + '</h3>' +
     (encerrada ? '<p style="color:#facc15; font-weight:700;">Rifa encerrada — sorteio já realizado.</p>' : '') +
     '<p style="color:#c7cedd;">' + (rotulos[item.status] || item.status) + '</p>' +
+    (mostrarTimer ? '<p id="infoReservaTimerOutro" style="color:#c7cedd; font-size:0.9rem; margin:-4px 0 10px;"></p>' : '') +
     (item.nome ? '<p>Reservado por: <b>' + item.nome + '</b></p>' : (item.status !== 'disponivel' ? '<p style="color:#8a93a8;">Sem nome informado.</p>' : '')) +
     '<button class="btn btn-primario" id="btnFecharInfoNumero" style="width:100%; margin-top:10px;">Fechar</button>';
   document.getElementById('btnFecharInfoNumero').addEventListener('click', fecharModal);
+  if (mostrarTimer) iniciarContadorReserva(item.expiraEm, 'infoReservaTimerOutro');
   abrirOverlay();
 }
 
@@ -416,10 +425,8 @@ function abrirModalDados() {
     '<h3>Reservar número(s) ' + estado.selecionados.join(', ') + '</h3>' +
     '<p>Total: <b>' + formatarMoeda(total) + '</b></p>' +
     '<div class="erro-msg" id="erroModal"></div>' +
-    '<div class="aviso">Ao reservar, o(s) número(s) ficam travados só pra você por ' + minutos +
-    ' minutos. Dentro desse prazo, clique neles de novo (aparecem verdes) pra preencher nome, ' +
-    'telefone e enviar o comprovante — pode ser agora ou mais tarde. Se o prazo passar sem o ' +
-    'comprovante, eles voltam a ficar disponíveis para outras pessoas.</div>' +
+    '<div class="aviso">Fica travado só pra você por ' + minutos + ' min — depois volta a ficar ' +
+    'livre se não enviar o comprovante. Pra preencher os dados, clique no número de novo (fica verde).</div>' +
     '<div style="margin-top:16px; display:flex; flex-wrap:wrap; gap:10px; justify-content:flex-end;">' +
     '<button class="btn btn-secundario" id="btnCancelarModal">Cancelar</button>' +
     '<button class="btn btn-secundario" id="btnReservarDepois">Reservar e preencher depois</button>' +
@@ -539,9 +546,7 @@ function abrirModalPix() {
     '</label>' +
     '<p>Pague <b>' + formatarMoeda(valor) + '</b> via Pix e envie o comprovante abaixo:</p>' +
     '<div class="pix-box">' +
-    '<div><b>Chave Pix:</b> ' + (c.pix_chave || '') + '</div>' +
     '<div><b>Titular:</b> ' + (c.pix_nome || '') + '</div>' +
-    (c.contato_whatsapp ? '<div><b>Contato:</b> ' + c.contato_whatsapp + ' <span style="color:#8a93a8;">(referência, caso queira confirmar)</span></div>' : '') +
     '<button class="btn btn-secundario" id="btnCopiarPix">Copiar chave Pix</button>' +
     '</div>' +
     '<label style="margin-top:18px; display:block;">Comprovante do pagamento</label>' +
@@ -550,7 +555,7 @@ function abrirModalPix() {
     '<input type="file" id="inputArquivo" accept="image/*">' +
     '</div>' +
     '<div class="erro-msg" id="erroModalPix"></div>' +
-    '<div class="aviso">Enquanto o comprovante não é confirmado, o número aparece como "aguardando confirmação" e ninguém mais pode reservá-lo.</div>' +
+    '<div class="aviso">Até confirmarmos o pagamento, o número fica travado só pra você.</div>' +
     '<div style="margin-top:16px; display:flex; gap:10px; justify-content:flex-end;">' +
     '<button class="btn btn-secundario" id="btnFecharDepois">Enviar depois</button>' +
     '<button class="btn btn-primario" id="btnEnviarComprovante" disabled>Enviar comprovante</button>' +
@@ -563,7 +568,7 @@ function abrirModalPix() {
       '</div>'
     : '');
 
-  if (tsReserva) iniciarContadorReserva(tsReserva, minutosPrazo);
+  if (tsReserva) iniciarContadorReserva(tsReserva + minutosPrazo * 60 * 1000, 'infoReservaTimer', tsReserva);
 
   document.getElementById('btnCopiarPix').addEventListener('click', function () {
     navigator.clipboard.writeText(c.pix_chave || '').then(function () {
@@ -722,28 +727,32 @@ function abrirOverlay() { document.getElementById('overlayModal').classList.add(
 // fora da função pra poder ser cancelado de qualquer lugar que feche o modal
 var timerContadorReserva = null;
 
-// mostra "Reservado às HH:MM — expira em MM:SS" e atualiza sozinho a cada
-// segundo; some quando o prazo zera (nesse momento o backend já liberou o
-// número de verdade — expiração automática roda do lado do servidor, isto
-// aqui é só o mostrador, não é o que de fato libera o número)
-function iniciarContadorReserva(tsReserva, minutosPrazo) {
+// mostra a contagem regressiva até o prazo da reserva acabar, e atualiza
+// sozinho a cada segundo; some quando o prazo zera (nesse momento o backend
+// já liberou o número de verdade — expiração automática roda do lado do
+// servidor, isto aqui é só o mostrador, não é o que de fato libera o número).
+// `tsReserva` é opcional — só existe quando É o próprio navegador que
+// reservou (vem do localStorage); pra número de OUTRA pessoa o backend não
+// devolve o horário em que ela reservou (privacidade), só `expiraEm`, então
+// o texto nesse caso não tem o "Reservado às HH:MM" na frente.
+function iniciarContadorReserva(expiraEm, elId, tsReserva) {
   clearInterval(timerContadorReserva);
-  var prazoMs = minutosPrazo * 60 * 1000;
+  var horaReserva = tsReserva ? new Date(tsReserva).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : null;
+  var horaLimite = new Date(expiraEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 
   function tick() {
-    var el = document.getElementById('infoReservaTimer');
+    var el = document.getElementById(elId);
     if (!el) { clearInterval(timerContadorReserva); return; } // modal fechou/trocou de etapa
-    var restanteMs = tsReserva + prazoMs - Date.now();
-    var horaReserva = new Date(tsReserva).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-    var horaLimite = new Date(tsReserva + prazoMs).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    var restanteMs = expiraEm - Date.now();
+    var prefixo = horaReserva ? 'Reservado às ' + horaReserva + ' — ' : 'Reservado por outra pessoa — ';
     if (restanteMs <= 0) {
-      el.textContent = 'Reservado às ' + horaReserva + ' — prazo esgotado (' + horaLimite + '), pode já ter voltado a ficar disponível pra outra pessoa.';
+      el.textContent = prefixo + 'prazo esgotado (' + horaLimite + '), pode já ter voltado a ficar disponível.';
       clearInterval(timerContadorReserva);
       return;
     }
     var min = Math.floor(restanteMs / 60000);
     var seg = Math.floor((restanteMs % 60000) / 1000);
-    el.textContent = 'Reservado às ' + horaReserva + ' — expira em ' + min + ':' + (seg < 10 ? '0' : '') + seg + ' (até ' + horaLimite + ')';
+    el.textContent = prefixo + 'expira em ' + min + ':' + (seg < 10 ? '0' : '') + seg + ' (até ' + horaLimite + ')';
   }
 
   tick();

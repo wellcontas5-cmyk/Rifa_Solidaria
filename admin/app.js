@@ -5,7 +5,8 @@ var URL_GAS = 'https://script.google.com/macros/s/AKfycbx0sLqEbERBL50mq5ZfzXBqEU
 
 var estado = {
   adminToken: localStorage.getItem('rifa_admin_token') || '',
-  valorNumero: 15
+  valorNumero: 15,
+  minutosReserva: 30
 };
 
 async function chamarGas(payload) {
@@ -123,6 +124,7 @@ document.getElementById('btnEntrar').addEventListener('click', async function ()
     var cfg = await chamarGas({ acao: 'rifaAdminGetConfig' });
     if (!cfg.ok) { erroEl.textContent = 'Token inválido.'; btn.disabled = false; btn.textContent = original; return; }
     estado.valorNumero = Number(cfg.valor_numero) || 15;
+    estado.minutosReserva = Number(cfg.tempo_reserva_minutos) || 30;
     await carregarManifestoFotos();
     preencherFormularioConfig(cfg);
     localStorage.setItem('rifa_admin_token', token);
@@ -467,13 +469,21 @@ async function carregarPendentes() {
 
   container.innerHTML = r.reservas.map(function (res) {
     var temComprovante = res.status === 'aguardando_confirmacao';
+    // só sem comprovante o prazo de 30 min corre de verdade (com comprovante
+    // enviado o número já não expira mais, ver regra no backend) — por isso
+    // o "até HH:MM" só aparece nesse caso, pra não sugerir uma expiração que
+    // não existe mais
+    var ateHorario = (!temComprovante && res.tsReserva)
+      ? ' (até ' + new Date(new Date(res.tsReserva).getTime() + estado.minutosReserva * 60 * 1000)
+          .toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) + ')'
+      : '';
     return (
       '<div class="linha-reserva">' +
       '<div>' +
       '<b>Nº ' + res.numero + '</b> — ' + (res.nome || '(sem nome)') + ' · ' + rotuloTelefone(res.telefone, res.ehWhatsapp) +
       '<br><span class="badge ' + res.status + '">' + (temComprovante ? 'Aguardando confirmação' : 'Reservado, sem comprovante') + '</span>' +
       (temComprovante ? ' <a class="link-comprovante" href="' + res.comprovanteUrl + '" target="_blank">Ver comprovante</a>' : '') +
-      '<br><small style="color:#8a93a8;">Reservado em ' + formatarData(res.tsReserva) +
+      '<br><small style="color:#8a93a8;">Reservado em ' + formatarData(res.tsReserva) + ateHorario +
       (res.tsComprovante ? ' · comprovante em ' + formatarData(res.tsComprovante) : '') + '</small>' +
       '</div>' +
       '<div class="acoes">' +

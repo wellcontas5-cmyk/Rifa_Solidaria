@@ -150,6 +150,14 @@
   .vencedor-banner .trofeu { font-size: 2.2rem; display: block; margin-bottom: 6px; }
   .vencedor-banner .numero-grande { font-size: 1.8rem; display: block; margin: 4px 0; }
 
+  .overlay-lightbox {
+    position: fixed; inset: 0; background: rgba(5,8,15,0.92);
+    display: none; align-items: center; justify-content: center;
+    z-index: 70; padding: 24px; cursor: zoom-out;
+  }
+  .overlay-lightbox.visivel { display: flex; }
+  .overlay-lightbox img { max-width: 100%; max-height: 100%; border-radius: 12px; object-fit: contain; }
+  .produto img, .historia img { cursor: zoom-in; }
   .overlay-vencedor {
     position: fixed; inset: 0;
     background: rgba(5,8,15,0.9);
@@ -496,6 +504,12 @@
     <button class="btn btn-secundario" id="btnLimpar">Limpar</button>
     <button class="btn btn-primario" id="btnContinuar">Continuar</button>
   </div>
+</div>
+
+<!-- Lightbox — abre a foto (produto ou pessoa ajudada) em tela cheia ao tocar nela -->
+<div class="overlay-lightbox" id="overlayLightbox">
+  <button type="button" class="btn-fechar-x" id="btnFecharLightbox" aria-label="Fechar" style="position:fixed; top:16px; right:16px;">✕</button>
+  <img id="imgLightbox" src="" alt="">
 </div>
 
 <!-- Popup central de vencedor — aparece sozinho quando o sorteio sai -->

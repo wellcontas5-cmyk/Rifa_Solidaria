@@ -512,6 +512,17 @@ function abrirModalPix() {
   var tsReserva = primeiro.tsReserva;
   var minutosPrazo = c.tempo_reserva_minutos || 30;
 
+  // o botão "cancelar e escolher outro" só aparece se ESTE navegador tem o
+  // código de todos os números do lote (ver rifaCancelarReservaPropria,
+  // backend.gs) — sem isso, oferecer "cancelar" pra uma reserva que não é
+  // deste navegador é confuso: o backend recusa certo (testado), mas mostrar
+  // a opção parece uma falha mesmo não sendo. Reabrir pra PAGAR continua
+  // liberado pra qualquer navegador (ver comentário de retomarEnvioComprovante)
+  // — só o cancelamento é que exige ser o dono.
+  var souDono = estado.numerosReservados.every(function (n) {
+    return estado.meusNumeros[n] && estado.meusNumeros[n].codigo;
+  });
+
   document.getElementById('modalConteudo').innerHTML =
     '<h3>Número(s) ' + estado.numerosReservados.join(', ') + ' reservado(s) ✅</h3>' +
     (tsReserva ? '<p id="infoReservaTimer" style="color:#c7cedd; font-size:0.9rem; margin:-8px 0 14px;"></p>' : '') +
@@ -541,11 +552,13 @@ function abrirModalPix() {
     '<button class="btn btn-secundario" id="btnFecharDepois">Enviar depois</button>' +
     '<button class="btn btn-primario" id="btnEnviarComprovante" disabled>Enviar comprovante</button>' +
     '</div>' +
-    '<div style="text-align:center; margin-top:10px;">' +
-    '<button type="button" id="btnCancelarReservaPropria" style="background:none; border:none; color:#f87171; text-decoration:underline; cursor:pointer; font-size:0.85rem; padding:4px;">' +
-    'Não quero mais esse número — cancelar e escolher outro' +
-    '</button>' +
-    '</div>';
+    (souDono ?
+      '<div style="text-align:center; margin-top:10px;">' +
+      '<button type="button" id="btnCancelarReservaPropria" style="background:none; border:none; color:#f87171; text-decoration:underline; cursor:pointer; font-size:0.85rem; padding:4px;">' +
+      'Não quero mais esse número — cancelar e escolher outro' +
+      '</button>' +
+      '</div>'
+    : '');
 
   if (tsReserva) iniciarContadorReserva(tsReserva, minutosPrazo);
 
@@ -590,7 +603,9 @@ function abrirModalPix() {
     carregarGrade();
   });
   document.getElementById('btnEnviarComprovante').addEventListener('click', enviarComprovante);
-  document.getElementById('btnCancelarReservaPropria').addEventListener('click', cancelarReservaEEscolherOutro);
+  if (souDono) {
+    document.getElementById('btnCancelarReservaPropria').addEventListener('click', cancelarReservaEEscolherOutro);
+  }
   abrirOverlay();
 }
 
@@ -610,20 +625,29 @@ async function cancelarReservaEEscolherOutro() {
   btn.disabled = true;
   btn.innerHTML = '<span class="spinner"></span> Cancelando…';
 
-  try {
-    await Promise.all(estado.numerosReservados.map(function (n) {
-      var codigo = (estado.meusNumeros[n] && estado.meusNumeros[n].codigo) || '';
-      return chamarGas({ acao: 'rifaCancelarReservaPropria', numero: n, codigo: codigo });
-    }));
-  } catch (e) {
-    // mesmo se a rede falhar numa das chamadas, segue pro recarregamento da
-    // grade abaixo — o usuário vê o estado real (cancelado ou não) em vez de
-    // ficar preso numa mensagem de erro sem conseguir tentar de novo
-  }
+  // nunca falha "de vez" aqui — cada número do lote é tentado, e nem um erro
+  // de rede num deles impede os outros de tentar. O que muda é o aviso no
+  // final: sem isso, um cancelamento recusado (ex.: número que não foi
+  // reservado por ESTE navegador) fechava o modal em silêncio, como se
+  // tivesse funcionado — quem clicou não tinha como saber se deu certo.
+  var recusados = [];
+  await Promise.all(estado.numerosReservados.map(function (n) {
+    var codigo = (estado.meusNumeros[n] && estado.meusNumeros[n].codigo) || '';
+    return chamarGas({ acao: 'rifaCancelarReservaPropria', numero: n, codigo: codigo })
+      .then(function (r) { if (!r.ok) recusados.push(n); })
+      .catch(function () { recusados.push(n); });
+  }));
 
   fecharModal();
   estado.numerosReservados = [];
   await carregarGrade();
+  if (recusados.length) {
+    alert(
+      'Não foi possível cancelar o(s) número(s) ' + recusados.join(', ') + '. ' +
+      'Isso acontece quando a reserva já não é mais deste navegador (ex.: foi feita noutro aparelho) ' +
+      'ou já passou da fase de reserva. Os números continuam como estavam — fale com quem organiza a rifa se precisar de ajuda.'
+    );
+  }
   renderizarBarra();
 }
 
@@ -736,6 +760,22 @@ document.getElementById('btnFecharModalX').addEventListener('click', function ()
   fecharModal();
   carregarGrade();
 });
+
+// Lightbox — toca na foto do produto ou da pessoa ajudada e ela abre em tela
+// cheia. Só abre se a foto carregou de verdade (display !== 'none' — ver
+// carregarFotoLocal, que esconde a tag quando nem o fallback local carrega).
+function abrirLightbox(elFoto) {
+  if (getComputedStyle(elFoto).display === 'none' || !elFoto.src) return;
+  document.getElementById('imgLightbox').src = elFoto.src;
+  document.getElementById('imgLightbox').alt = elFoto.alt || '';
+  document.getElementById('overlayLightbox').classList.add('visivel');
+}
+function fecharLightbox() { document.getElementById('overlayLightbox').classList.remove('visivel'); }
+
+document.getElementById('produtoFoto').addEventListener('click', function () { abrirLightbox(this); });
+document.getElementById('sogroFoto').addEventListener('click', function () { abrirLightbox(this); });
+document.getElementById('overlayLightbox').addEventListener('click', fecharLightbox);
+document.getElementById('btnFecharLightbox').addEventListener('click', fecharLightbox);
 
 // ───────────────────────────
 // INICIALIZAÇÃO

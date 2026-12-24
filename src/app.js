@@ -561,14 +561,19 @@ function abrirModalPix(numeroReferencia) {
   document.getElementById('modalConteudo').innerHTML =
     '<h3>Número(s) ' + estado.numerosReservados.join(', ') + ' reservado(s) ✅</h3>' +
     (tsReserva ? '<p id="infoReservaTimer" style="color:#c7cedd; font-size:0.9rem; margin:-8px 0 14px;"></p>' : '') +
-    '<label>Seu nome</label>' +
+    '<label>Seu nome <span style="color:#f87171;">*</span></label>' +
     '<input type="text" id="campoNomePix" placeholder="Nome completo" value="' + escaparAtributo(estado.nomeComprador) + '">' +
-    '<label>Telefone de contato (com DDD)</label>' +
+    '<label>Telefone de contato (com DDD) <span style="color:#f87171;">*</span></label>' +
     '<input type="tel" id="campoTelefonePix" placeholder="(00) 00000-0000" value="' + escaparAtributo(formatarTelefone(estado.telefoneComprador)) + '">' +
     '<label style="display:flex; align-items:center; gap:8px; margin-top:10px; cursor:pointer;">' +
     '<input type="checkbox" id="campoEhWhatsappPix" ' + (estado.ehWhatsappComprador !== false ? 'checked' : '') + ' style="width:auto; margin:0;"> ' +
     'Esse número é WhatsApp' +
     '</label>' +
+    '<label style="display:flex; align-items:center; gap:8px; margin-top:6px; cursor:pointer;">' +
+    '<input type="checkbox" id="campoNomePublicoPix" ' + (estado.nomePublicoComprador ? 'checked' : '') + ' style="width:auto; margin:0;"> ' +
+    'Autorizo meu nome aparecer pra quem clicar no meu número' +
+    '</label>' +
+    '<p style="color:#8a93a8; font-size:0.78rem; margin:2px 0 14px;">Seu nome e telefone nunca aparecem juntos — se autorizar, só o nome fica visível.</p>' +
     '<p>Pague <b>' + formatarMoeda(valor) + '</b> via Pix e envie o comprovante abaixo:</p>' +
     '<div class="pix-box">' +
     '<div><b>Titular:</b> ' + escaparHtml(c.pix_nome) + '</div>' +
@@ -597,7 +602,9 @@ function abrirModalPix(numeroReferencia) {
 
   document.getElementById('campoTelefonePix').addEventListener('input', function (ev) {
     ev.target.value = formatarTelefone(ev.target.value);
+    validarHabilitarEnvioPix();
   });
+  document.getElementById('campoNomePix').addEventListener('input', validarHabilitarEnvioPix);
 
   document.getElementById('btnCopiarPix').addEventListener('click', function () {
     navigator.clipboard.writeText(c.pix_chave || '').then(function () {
@@ -630,7 +637,7 @@ function abrirModalPix(numeroReferencia) {
       estado.arquivoNome = arquivo.name;
       areaUpload.classList.add('preenchido');
       document.getElementById('textoUpload').textContent = '✅ ' + arquivo.name;
-      document.getElementById('btnEnviarComprovante').disabled = false;
+      validarHabilitarEnvioPix();
     };
     leitor.readAsDataURL(arquivo);
   });
@@ -645,6 +652,11 @@ function abrirModalPix(numeroReferencia) {
       cancelarReservaEEscolherOutro(numeroDoCard);
     });
   }
+  // reflete o estado inicial do botão quando nome/telefone já vêm preenchidos
+  // de estado.nomeComprador/telefoneComprador (reabrindo uma reserva) — sem
+  // isso o botão fica desabilitado até a pessoa digitar algo, mesmo com os
+  // 3 campos já válidos
+  validarHabilitarEnvioPix();
   abrirOverlay();
 }
 
@@ -684,6 +696,15 @@ async function cancelarReservaEEscolherOutro(numero) {
   renderizarBarra();
 }
 
+// habilita "Enviar comprovante" só com nome + telefone preenchidos + imagem
+// anexada — as 3 informações são obrigatórias porque o admin precisa
+// conseguir identificar quem pagou; sem elas não dá pra confirmar a venda
+function validarHabilitarEnvioPix() {
+  var nome = document.getElementById('campoNomePix').value.trim();
+  var telefone = document.getElementById('campoTelefonePix').value.replace(/\D/g, '');
+  document.getElementById('btnEnviarComprovante').disabled = !(nome && telefone && estado.arquivoBase64);
+}
+
 async function enviarComprovante() {
   var erroEl = document.getElementById('erroModalPix');
   erroEl.style.display = 'none';
@@ -694,9 +715,16 @@ async function enviarComprovante() {
   var nome = document.getElementById('campoNomePix').value.trim();
   var telefone = document.getElementById('campoTelefonePix').value.trim();
   var ehWhatsapp = document.getElementById('campoEhWhatsappPix').checked;
+  var nomePublico = document.getElementById('campoNomePublicoPix').checked;
+  if (!nome || !telefone.replace(/\D/g, '')) {
+    erroEl.textContent = 'Preencha seu nome e telefone antes de enviar o comprovante.';
+    erroEl.style.display = 'block';
+    return;
+  }
   estado.nomeComprador = nome;
   estado.telefoneComprador = telefone;
   estado.ehWhatsappComprador = ehWhatsapp;
+  estado.nomePublicoComprador = nomePublico;
 
   var btn = document.getElementById('btnEnviarComprovante');
   btn.disabled = true;
@@ -709,6 +737,7 @@ async function enviarComprovante() {
       nome: nome,
       telefone: telefone,
       ehWhatsapp: ehWhatsapp,
+      nomePublico: nomePublico,
       arquivoBase64: estado.arquivoBase64,
       mimeType: estado.arquivoMime,
       nomeArquivo: estado.arquivoNome

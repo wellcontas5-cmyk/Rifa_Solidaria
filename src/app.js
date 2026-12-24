@@ -571,9 +571,8 @@ function abrirModalPix(numeroReferencia) {
     '</label>' +
     '<label style="display:flex; align-items:center; gap:8px; margin-top:6px; cursor:pointer;">' +
     '<input type="checkbox" id="campoNomePublicoPix" ' + (estado.nomePublicoComprador ? 'checked' : '') + ' style="width:auto; margin:0;"> ' +
-    'Autorizo meu nome aparecer pra quem clicar no meu número' +
+    'Autorizo meu nome a aparecer' +
     '</label>' +
-    '<p style="color:#8a93a8; font-size:0.78rem; margin:2px 0 14px;">Seu nome e telefone nunca aparecem juntos — se autorizar, só o nome fica visível.</p>' +
     '<p>Pague <b>' + formatarMoeda(valor) + '</b> via Pix e envie o comprovante abaixo:</p>' +
     '<div class="pix-box">' +
     '<div><b>Titular:</b> ' + escaparHtml(c.pix_nome) + '</div>' +

@@ -1,0 +1,615 @@
+// Rifa Solidária — frontend público
+// Backend: I.Merca GAS (ações "rifa*"), temporário — ver CLAUDE.md
+
+var URL_GAS = 'https://script.google.com/macros/s/AKfycbx0sLqEbERBL50mq5ZfzXBqEUz5V0LS77Jw15xpdlR9njleZKaRRnioKxPT7P1LP53-1Q/exec';
+
+var CHAVE_MEUS_NUMEROS = 'rifa_meus_numeros';
+
+var estado = {
+  config: null,
+  grade: [],        // [{numero, status}]
+  selecionados: [],
+  numerosReservados: [], // números já reservados no servidor, aguardando Pix/comprovante
+  arquivoBase64: null,
+  arquivoNome: '',
+  arquivoMime: '',
+  etapaModal: 'dados', // 'dados' | 'pix' | 'sucesso'
+  // números que ESTE navegador reservou, mesmo depois de fechar a aba e voltar —
+  // sem isso, quem clica em "Enviar depois" perde o jeito de voltar e mandar o
+  // comprovante mais tarde, porque o clique no número amarelo só mostrava um
+  // popup de consulta (sem campo de upload). Guardado só neste navegador —
+  // não autentica nada no servidor, é só pra decidir se reabre o card de
+  // envio ou o popup de consulta.
+  meusNumeros: carregarMeusNumeros()
+};
+
+function carregarMeusNumeros() {
+  try {
+    return JSON.parse(localStorage.getItem(CHAVE_MEUS_NUMEROS) || '{}');
+  } catch (e) {
+    return {};
+  }
+}
+
+function salvarMeusNumeros() {
+  try {
+    localStorage.setItem(CHAVE_MEUS_NUMEROS, JSON.stringify(estado.meusNumeros));
+  } catch (e) { /* localStorage indisponível (modo privado etc.) — segue sem persistir */ }
+}
+
+function registrarMeusNumeros(numeros, nome, telefone, ehWhatsapp) {
+  numeros.forEach(function (n) {
+    estado.meusNumeros[n] = { nome: nome, telefone: telefone, ehWhatsapp: !!ehWhatsapp };
+  });
+  salvarMeusNumeros();
+}
+
+// tira da lista local os números que já saíram do estado "reservado" (foram
+// confirmados, expiraram e voltaram a ficar disponíveis, etc.) — sem isso,
+// a lista local cresce pra sempre com números que não servem mais pra nada.
+function limparMeusNumerosObsoletos() {
+  var mudou = false;
+  Object.keys(estado.meusNumeros).forEach(function (numStr) {
+    var item = estado.grade.find(function (g) { return String(g.numero) === numStr; });
+    if (!item || item.status !== 'reservado') {
+      delete estado.meusNumeros[numStr];
+      mudou = true;
+    }
+  });
+  if (mudou) salvarMeusNumeros();
+}
+
+async function chamarGas(payload) {
+  var resp = await fetch(URL_GAS, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+    redirect: 'follow'
+  });
+  if (!resp.ok) throw new Error('Erro de rede: ' + resp.status);
+  return await resp.json();
+}
+
+// o valor de um atributo HTML gerado via innerHTML precisa escapar aspas e
+// "&" — sem isso, um nome com aspas (ex.: um apelido entre "") fecha o
+// atributo value="..." na marra e quebra o input inteiro em silêncio
+function escaparAtributo(v) {
+  return (v || '').toString().replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+}
+
+function formatarMoeda(v) {
+  return 'R$ ' + Number(v).toFixed(2).replace('.', ',');
+}
+
+// ───────────────────────────
+// CARREGAMENTO
+// ───────────────────────────
+
+async function carregarConfig() {
+  var r = await chamarGas({ acao: 'rifaGetConfig' });
+  if (!r.ok) { alert('Não foi possível carregar a rifa. Tente recarregar a página.'); return; }
+  estado.config = r;
+  renderizarCabecalho();
+}
+
+async function carregarGrade() {
+  var r = await chamarGas({ acao: 'rifaGetGrade' });
+  if (!r.ok) return;
+  estado.grade = r.grade;
+  limparMeusNumerosObsoletos();
+  renderizarGrade();
+  renderizarSelo();
+}
+
+function renderizarCabecalho() {
+  var c = estado.config;
+  document.getElementById('tituloRifa').textContent = c.titulo_rifa || 'Rifa Solidária';
+  document.getElementById('subtituloRifa').textContent = c.subtitulo_rifa || '';
+  document.getElementById('produtoTitulo').textContent = c.produto_titulo || '';
+  document.getElementById('produtoDescricao').textContent = c.produto_descricao || '';
+  document.getElementById('valorRodape').textContent = formatarMoeda(c.valor_numero || 15);
+  document.getElementById('produtoFoto').src = urlImagemDrive(c.produto_foto_url) || '../assets/produto_foto.jpg';
+  document.title = c.titulo_rifa || 'Rifa Solidária';
+  renderizarHistoria();
+  renderizarRegras();
+  renderizarVencedor();
+}
+
+function renderizarRegras() {
+  var c = estado.config;
+  document.getElementById('regraValor').textContent = formatarMoeda(c.valor_numero || 15);
+  document.getElementById('regraTempo').textContent = (c.tempo_reserva_minutos || 30) + ' minutos';
+  var contatoEl = document.getElementById('regraContato');
+  if (c.contato_whatsapp) {
+    contatoEl.style.display = 'block';
+    contatoEl.innerHTML = '💬 Dúvidas? Chama no WhatsApp: <b>' + c.contato_whatsapp + '</b>';
+  } else {
+    contatoEl.style.display = 'none';
+  }
+}
+
+// Extrai o ID de arquivo de um link de compartilhamento do Drive — mesmos
+// dois formatos aceitos pelo backend (_rifaExtrairIdDrive em backend.gs).
+function extrairIdDrive(url) {
+  if (!url) return '';
+  var m = String(url).match(/\/file\/d\/([a-zA-Z0-9_-]+)/) || String(url).match(/[?&]id=([a-zA-Z0-9_-]+)/);
+  return m ? m[1] : '';
+}
+
+// um link de compartilhamento do Drive (.../file/d/ID/view?usp=sharing) abre
+// uma PÁGINA de visualização, não a imagem crua — um <img src="..."> com esse
+// link não mostra nada. Se o campo contiver um link do Drive, converte para
+// o formato de imagem direta (lh3.googleusercontent.com); qualquer outra URL
+// (ex.: já é um link direto de imagem de outro lugar) passa sem alteração.
+// Pré-requisito: o arquivo no Drive precisa estar compartilhado como
+// "Qualquer pessoa com o link" (modo Leitor) — senão a imagem não carrega.
+function urlImagemDrive(url) {
+  if (!url) return url;
+  var id = extrairIdDrive(url);
+  return id ? 'https://lh3.googleusercontent.com/d/' + id + '=s1000' : url;
+}
+
+function renderizarVencedor() {
+  var c = estado.config;
+  var banner = document.getElementById('bannerVencedor');
+  var temVideo = !!extrairIdDrive(c.vencedor_video_url);
+  var btnVerPremio = document.getElementById('btnVerPremio');
+  if (c.vencedor_numero) {
+    banner.classList.add('visivel');
+    document.getElementById('vencedorNumeroTexto').textContent = 'Nº ' + c.vencedor_numero;
+    document.getElementById('vencedorNomeTexto').textContent = c.vencedor_nome ? '— Parabéns, ' + c.vencedor_nome + '! 🎉' : '';
+    document.getElementById('btnAssistirSorteioBanner').style.display = temVideo ? 'inline-block' : 'none';
+    document.getElementById('btnAssistirSorteioPopup').style.display = temVideo ? 'block' : 'none';
+    btnVerPremio.style.display = 'inline-block';
+    mostrarPopupVencedorUmaVez(c);
+  } else {
+    banner.classList.remove('visivel');
+    btnVerPremio.style.display = 'none';
+  }
+}
+
+// Preenche o conteúdo do popup (número, nome, mensagem pessoal do admin se
+// houver) e abre — usado tanto pelo popup automático (uma vez por
+// carregamento de página) quanto pelo botão "Ver prêmio" (sempre que a
+// pessoa clicar, sem limite de vezes).
+function preencherEAbrirPopupVencedor(c) {
+  document.getElementById('vencedorPopupNumero').textContent = 'Nº ' + c.vencedor_numero;
+  document.getElementById('vencedorPopupNome').textContent = c.vencedor_nome ? 'Parabéns, ' + c.vencedor_nome + '! 🎉' : '';
+  var mensagemEl = document.getElementById('mensagemExtraVencedor');
+  var mensagemExtra = (c.vencedor_mensagem_extra || '').trim();
+  if (mensagemExtra) {
+    mensagemEl.textContent = mensagemExtra;
+    mensagemEl.style.display = 'block';
+  } else {
+    mensagemEl.style.display = 'none';
+  }
+  document.getElementById('overlayVencedor').classList.add('visivel');
+}
+
+function mostrarPopupVencedorUmaVez(c) {
+  // guarda de segurança: a Config só é carregada uma vez no carregamento da
+  // página hoje, mas isso impede reabrir o popup sozinho se isso mudar no
+  // futuro — o botão "Ver prêmio" continua podendo abrir quantas vezes quiser
+  if (estado.popupVencedorMostrado) return;
+  estado.popupVencedorMostrado = true;
+  preencherEAbrirPopupVencedor(c);
+}
+
+document.getElementById('btnFecharVencedor').addEventListener('click', function () {
+  document.getElementById('overlayVencedor').classList.remove('visivel');
+});
+
+document.getElementById('btnVerPremio').addEventListener('click', function () {
+  if (!estado.config || !estado.config.vencedor_numero) return;
+  preencherEAbrirPopupVencedor(estado.config);
+});
+
+function abrirVideoSorteio() {
+  var id = extrairIdDrive(estado.config && estado.config.vencedor_video_url);
+  if (!id) return;
+  document.getElementById('iframeVideoSorteio').src = 'https://drive.google.com/file/d/' + id + '/preview';
+  var descricao = (estado.config.vencedor_video_descricao || '').trim();
+  var descricaoEl = document.getElementById('descricaoVideoSorteio');
+  if (descricao) {
+    descricaoEl.textContent = descricao;
+    descricaoEl.style.display = 'block';
+  } else {
+    descricaoEl.style.display = 'none';
+  }
+  document.getElementById('overlayVideoSorteio').classList.add('visivel');
+}
+
+function fecharVideoSorteio() {
+  document.getElementById('overlayVideoSorteio').classList.remove('visivel');
+  document.getElementById('iframeVideoSorteio').src = ''; // para a reprodução ao fechar
+}
+
+document.getElementById('btnAssistirSorteioBanner').addEventListener('click', abrirVideoSorteio);
+document.getElementById('btnAssistirSorteioPopup').addEventListener('click', abrirVideoSorteio);
+document.getElementById('btnFecharVideoSorteio').addEventListener('click', fecharVideoSorteio);
+
+function renderizarHistoria() {
+  var c = estado.config;
+  if (!c.sogro_historia) return; // sem relato cadastrado ainda → bloco some
+  document.getElementById('cardHistoria').style.display = 'flex';
+  if (c.sogro_nome) document.getElementById('sogroTitulo').textContent = 'A história de ' + c.sogro_nome;
+  document.getElementById('sogroHistoria').textContent = c.sogro_historia;
+  // usa a foto já salva no projeto por padrão; Config.sogro_foto_url permite trocar sem mexer em código
+  document.getElementById('sogroFoto').src = urlImagemDrive(c.sogro_foto_url) || '../assets/sogro_foto.jpg';
+}
+
+function renderizarSelo() {
+  // defesa: carregarGrade() roda mesmo se a Config não tiver carregado ainda
+  // (ex.: 1ª requisição falhou) — sem isso, c.sorteio_data_hora quebra com
+  // "Cannot read properties of null" e trava o polling silenciosamente
+  var c = estado.config || {};
+  var selo = document.getElementById('seloSorteio');
+  if (c.sorteio_data_hora) {
+    var d = new Date(c.sorteio_data_hora);
+    var dataFmt = isNaN(d.getTime()) ? c.sorteio_data_hora :
+      d.toLocaleDateString('pt-BR') + ' às ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    selo.textContent = 'Sorteio marcado: ' + dataFmt + ' (' + (c.sorteio_metodo || 'sorteio ao vivo na própria plataforma') + ')';
+  } else {
+    var total = estado.grade.length || Number(c.total_numeros) || 100;
+    var vendidos = estado.grade.filter(function (n) { return n.status === 'vendido'; }).length;
+    var gatilho = Number(c.sorteio_percentual_gatilho) || 95;
+    var pct = Math.round((vendidos / total) * 100);
+    selo.textContent = 'Sorteio marcado quando atingir ' + gatilho + '% das vendas — hoje em ' + pct + '% (' + vendidos + '/' + total + ')';
+  }
+}
+
+// ───────────────────────────
+// GRADE DE NÚMEROS
+// ───────────────────────────
+
+function renderizarGrade() {
+  var grade = document.getElementById('grade');
+  grade.innerHTML = '';
+  estado.grade.forEach(function (item) {
+    var btn = document.createElement('button');
+    btn.className = 'numero ' + statusVisual(item);
+    btn.textContent = item.numero;
+    // nunca desabilita: disponível seleciona, já selecionado deseleciona,
+    // qualquer outro estado abre um popup mostrando de quem é (só o nome)
+    btn.addEventListener('click', function () { tratarCliqueNumero(item.numero); });
+    grade.appendChild(btn);
+  });
+}
+
+function rifaEncerrada() {
+  return !!(estado.config && estado.config.vencedor_numero);
+}
+
+function tratarCliqueNumero(numero) {
+  var item = estado.grade.find(function (g) { return g.numero === numero; });
+  if (!item) return;
+  // rifa encerrada: ninguém seleciona mais nada, nem número disponível —
+  // todo clique vira só consulta de quem comprou aquele número
+  if (rifaEncerrada()) { abrirModalInfoNumero(item); return; }
+  if (item.status === 'disponivel' || estado.selecionados.includes(numero)) {
+    alternarSelecao(numero);
+  } else if (item.status === 'reservado' && estado.meusNumeros[numero]) {
+    retomarEnvioComprovante(numero);
+  } else {
+    abrirModalInfoNumero(item);
+  }
+}
+
+// clicou num número amarelo que ESTE navegador reservou (nome/telefone já
+// batem no localStorage) — reabre direto o passo 2 (Pix + comprovante), já
+// juntando qualquer outro número pendente que também seja do mesmo lote,
+// em vez de só mostrar o popup de consulta sem nenhuma ação possível
+function retomarEnvioComprovante(numero) {
+  var meusPendentes = estado.grade
+    .filter(function (g) { return g.status === 'reservado' && estado.meusNumeros[g.numero]; })
+    .map(function (g) { return g.numero; });
+  // se o mesmo navegador tiver reservado números em lotes diferentes com
+  // nome/telefone diferentes (ex.: corrigiu um erro de digitação depois),
+  // o lote inteiro reenviado agora usa o nome/telefone do número que foi
+  // CLICADO — aceitável aqui porque mesmo navegador = mesma pessoa na
+  // prática, e o comprovante enviado mostra os dois de qualquer forma pro
+  // admin conferir manualmente antes de confirmar.
+  var dados = estado.meusNumeros[numero];
+  estado.numerosReservados = meusPendentes.length ? meusPendentes : [numero];
+  estado.nomeComprador = dados.nome;
+  estado.telefoneComprador = dados.telefone;
+  estado.ehWhatsappComprador = dados.ehWhatsapp;
+  estado.arquivoBase64 = null;
+  abrirModalPix();
+}
+
+function abrirModalInfoNumero(item) {
+  var rotulos = {
+    disponivel: 'Ninguém comprou esse número.',
+    reservado: 'Reservado, aguardando pagamento',
+    aguardando_confirmacao: 'Aguardando confirmação do pagamento',
+    vendido: 'Vendido (confirmado)'
+  };
+  var encerrada = rifaEncerrada();
+  document.getElementById('modalConteudo').innerHTML =
+    '<h3>Número ' + item.numero + '</h3>' +
+    (encerrada ? '<p style="color:#facc15; font-weight:700;">Rifa encerrada — sorteio já realizado.</p>' : '') +
+    '<p style="color:#c7cedd;">' + (rotulos[item.status] || item.status) + '</p>' +
+    (item.nome ? '<p>Reservado por: <b>' + item.nome + '</b></p>' : (item.status !== 'disponivel' ? '<p style="color:#8a93a8;">Sem nome informado.</p>' : '')) +
+    '<button class="btn btn-primario" id="btnFecharInfoNumero" style="width:100%; margin-top:10px;">Fechar</button>';
+  document.getElementById('btnFecharInfoNumero').addEventListener('click', fecharModal);
+  abrirOverlay();
+}
+
+function statusVisual(item) {
+  var vencedor = estado.config && Number(estado.config.vencedor_numero);
+  if (vencedor && item.numero === vencedor) return 'vencedor';
+  if (estado.selecionados.includes(item.numero)) return 'selecionado';
+  // reservado por ESTE navegador: mostra verde ("Seu número"), igual à seleção
+  // local — diferencia visualmente de uma reserva amarela de outra pessoa,
+  // que continua travada/indisponível pra todo mundo
+  if (item.status === 'reservado' && estado.meusNumeros[item.numero]) return 'selecionado';
+  return item.status; // disponivel | reservado | aguardando_confirmacao | vendido
+}
+
+function alternarSelecao(numero) {
+  var item = estado.grade.find(function (g) { return g.numero === numero; });
+  if (!item || (item.status !== 'disponivel' && !estado.selecionados.includes(numero))) return;
+  var idx = estado.selecionados.indexOf(numero);
+  if (idx >= 0) estado.selecionados.splice(idx, 1);
+  else estado.selecionados.push(numero);
+  renderizarGrade();
+  renderizarBarra();
+}
+
+function renderizarBarra() {
+  var barra = document.getElementById('barraFlutuante');
+  var qtd = estado.selecionados.length;
+  document.getElementById('qtdSelecionada').textContent = qtd;
+  var valor = (estado.config && estado.config.valor_numero) || 15;
+  document.getElementById('totalSelecionado').textContent = formatarMoeda(qtd * valor);
+  barra.classList.toggle('visivel', qtd > 0);
+}
+
+document.getElementById('btnLimpar').addEventListener('click', function () {
+  estado.selecionados = [];
+  renderizarGrade();
+  renderizarBarra();
+});
+
+document.getElementById('btnContinuar').addEventListener('click', abrirModalDados);
+
+// ───────────────────────────
+// MODAL — passo 1: nome/telefone + reservar
+// ───────────────────────────
+
+function abrirModalDados() {
+  estado.etapaModal = 'dados';
+  estado.arquivoBase64 = null;
+  var c = estado.config;
+  var valor = (c && c.valor_numero) || 15;
+  var total = estado.selecionados.length * valor;
+  var minutos = (c && c.tempo_reserva_minutos) || 30;
+
+  // passo 1 não pede mais nome/telefone — só confirma a reserva. Isso existe
+  // pra travar o número na hora mesmo que a pessoa esteja com pressa e não
+  // tenha os dados à mão; ela preenche nome, telefone e sobe o comprovante
+  // depois, a qualquer momento dentro da janela de reserva, clicando de novo
+  // no mesmo número (que passa a aparecer verde pra ela, "Seu número")
+  document.getElementById('modalConteudo').innerHTML =
+    '<h3>Reservar número(s) ' + estado.selecionados.join(', ') + '</h3>' +
+    '<p>Total: <b>' + formatarMoeda(total) + '</b></p>' +
+    '<div class="erro-msg" id="erroModal"></div>' +
+    '<div class="aviso">Ao reservar, o(s) número(s) ficam travados só pra você por ' + minutos +
+    ' minutos. Dentro desse prazo, clique neles de novo (aparecem verdes) pra preencher nome, ' +
+    'telefone e enviar o comprovante — pode ser agora ou mais tarde. Se o prazo passar sem o ' +
+    'comprovante, eles voltam a ficar disponíveis para outras pessoas.</div>' +
+    '<div style="margin-top:16px; display:flex; gap:10px; justify-content:flex-end;">' +
+    '<button class="btn btn-secundario" id="btnCancelarModal">Cancelar</button>' +
+    '<button class="btn btn-primario" id="btnReservar">Reservar agora</button>' +
+    '</div>';
+
+  document.getElementById('btnCancelarModal').addEventListener('click', fecharModal);
+  document.getElementById('btnReservar').addEventListener('click', confirmarReserva);
+  abrirOverlay();
+}
+
+async function confirmarReserva() {
+  var erroEl = document.getElementById('erroModal');
+  erroEl.style.display = 'none';
+
+  var btn = document.getElementById('btnReservar');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> Reservando…';
+
+  try {
+    // nome/telefone/WhatsApp ficam em branco por enquanto — a pessoa preenche
+    // no passo seguinte (agora ou reabrindo o número depois, dentro do prazo)
+    var r = await chamarGas({ acao: 'rifaReservar', numeros: estado.selecionados, nome: '', telefone: '', ehWhatsapp: false });
+    if (!r.ok) {
+      erroEl.textContent = r.erro || 'Não foi possível reservar. Atualize a página e tente de novo.';
+      erroEl.style.display = 'block';
+      btn.disabled = false;
+      btn.textContent = 'Reservar agora';
+      // sem isso, um número que outra pessoa acabou de pegar continuava
+      // marcado como "selecionado" (verde, como se fosse seu) pra sempre —
+      // já que statusVisual() prioriza estado.selecionados sobre o status real
+      if (r.ocupados && r.ocupados.length) {
+        estado.selecionados = estado.selecionados.filter(function (n) { return r.ocupados.indexOf(n) === -1; });
+      }
+      await carregarGrade();
+      renderizarBarra();
+      return;
+    }
+    estado.nomeComprador = '';
+    estado.telefoneComprador = '';
+    estado.ehWhatsappComprador = true;
+    // os números já estão reservados no servidor — tira da seleção local pra
+    // não correr o risco de reservar de novo (o próprio usuário) se "Continuar"
+    // for clicado outra vez, e some a barra flutuante durante o passo do Pix
+    estado.numerosReservados = estado.selecionados.slice();
+    registrarMeusNumeros(estado.numerosReservados, '', '', true);
+    estado.selecionados = [];
+    renderizarBarra();
+    abrirModalPix();
+  } catch (e) {
+    erroEl.textContent = 'Erro de conexão. Verifique sua internet e tente de novo.';
+    erroEl.style.display = 'block';
+    btn.disabled = false;
+    btn.textContent = 'Reservar agora';
+  }
+}
+
+// ───────────────────────────
+// MODAL — passo 2: Pix + comprovante
+// ───────────────────────────
+
+function abrirModalPix() {
+  estado.etapaModal = 'pix';
+  var c = estado.config;
+  var valor = (c.valor_numero || 15) * estado.numerosReservados.length;
+
+  document.getElementById('modalConteudo').innerHTML =
+    '<h3>Número(s) ' + estado.numerosReservados.join(', ') + ' reservado(s) ✅</h3>' +
+    '<label>Seu nome</label>' +
+    '<input type="text" id="campoNomePix" placeholder="Nome completo" value="' + escaparAtributo(estado.nomeComprador) + '">' +
+    '<label>Telefone de contato (com DDD)</label>' +
+    '<input type="tel" id="campoTelefonePix" placeholder="(00) 00000-0000" value="' + escaparAtributo(estado.telefoneComprador) + '">' +
+    '<label style="display:flex; align-items:center; gap:8px; margin-top:10px; cursor:pointer;">' +
+    '<input type="checkbox" id="campoEhWhatsappPix" ' + (estado.ehWhatsappComprador !== false ? 'checked' : '') + ' style="width:auto; margin:0;"> ' +
+    'Esse número é WhatsApp' +
+    '</label>' +
+    '<p>Pague <b>' + formatarMoeda(valor) + '</b> via Pix e envie o comprovante abaixo:</p>' +
+    '<div class="pix-box">' +
+    '<div><b>Chave Pix:</b> ' + (c.pix_chave || '') + '</div>' +
+    '<div><b>Titular:</b> ' + (c.pix_nome || '') + '</div>' +
+    (c.contato_whatsapp ? '<div><b>Contato:</b> ' + c.contato_whatsapp + ' <span style="color:#8a93a8;">(referência, caso queira confirmar)</span></div>' : '') +
+    '<button class="btn btn-secundario" id="btnCopiarPix">Copiar chave Pix</button>' +
+    '</div>' +
+    '<label style="margin-top:18px; display:block;">Comprovante do pagamento</label>' +
+    '<div class="upload-area" id="areaUpload">' +
+    '<span id="textoUpload">Toque para anexar o print/foto do comprovante</span>' +
+    '<input type="file" id="inputArquivo" accept="image/*">' +
+    '</div>' +
+    '<div class="erro-msg" id="erroModalPix"></div>' +
+    '<div class="aviso">Enquanto o comprovante não é confirmado, o número aparece como "aguardando confirmação" e ninguém mais pode reservá-lo.</div>' +
+    '<div style="margin-top:16px; display:flex; gap:10px; justify-content:flex-end;">' +
+    '<button class="btn btn-secundario" id="btnFecharDepois">Enviar depois</button>' +
+    '<button class="btn btn-primario" id="btnEnviarComprovante" disabled>Enviar comprovante</button>' +
+    '</div>';
+
+  document.getElementById('btnCopiarPix').addEventListener('click', function () {
+    navigator.clipboard.writeText(c.pix_chave || '').then(function () {
+      document.getElementById('btnCopiarPix').textContent = 'Copiado! ✅';
+      setTimeout(function () { document.getElementById('btnCopiarPix').textContent = 'Copiar chave Pix'; }, 2000);
+    });
+  });
+
+  var areaUpload = document.getElementById('areaUpload');
+  var input = document.getElementById('inputArquivo');
+  areaUpload.addEventListener('click', function () { input.click(); });
+  input.addEventListener('change', function (ev) {
+    var arquivo = ev.target.files[0];
+    if (!arquivo) return;
+    // "accept" no input é só uma sugestão do navegador — a pessoa ainda
+    // consegue escolher "Todos os arquivos" e mandar vídeo, áudio, PDF etc.
+    // por engano. Bloqueia de verdade aqui, com aviso claro pra corrigir.
+    if (arquivo.type.indexOf('image/') !== 0) {
+      input.value = '';
+      var erroUploadEl = document.getElementById('erroModalPix');
+      erroUploadEl.textContent = 'Esse arquivo não é uma imagem (' + (arquivo.type || 'tipo desconhecido') + '). Envie um print ou foto do comprovante.';
+      erroUploadEl.style.display = 'block';
+      return;
+    }
+    document.getElementById('erroModalPix').style.display = 'none';
+    var leitor = new FileReader();
+    leitor.onload = function () {
+      estado.arquivoBase64 = leitor.result.split(',')[1];
+      estado.arquivoMime = arquivo.type || 'image/jpeg';
+      estado.arquivoNome = arquivo.name;
+      areaUpload.classList.add('preenchido');
+      document.getElementById('textoUpload').textContent = '✅ ' + arquivo.name;
+      document.getElementById('btnEnviarComprovante').disabled = false;
+    };
+    leitor.readAsDataURL(arquivo);
+  });
+
+  document.getElementById('btnFecharDepois').addEventListener('click', function () {
+    fecharModal();
+    carregarGrade();
+  });
+  document.getElementById('btnEnviarComprovante').addEventListener('click', enviarComprovante);
+  abrirOverlay();
+}
+
+async function enviarComprovante() {
+  var erroEl = document.getElementById('erroModalPix');
+  erroEl.style.display = 'none';
+  if (!estado.arquivoBase64) return;
+
+  // lê os campos agora (podem ter sido deixados em branco na reserva e
+  // preenchidos só aqui, ou editados de novo ao reabrir o número depois)
+  var nome = document.getElementById('campoNomePix').value.trim();
+  var telefone = document.getElementById('campoTelefonePix').value.trim();
+  var ehWhatsapp = document.getElementById('campoEhWhatsappPix').checked;
+  estado.nomeComprador = nome;
+  estado.telefoneComprador = telefone;
+  estado.ehWhatsappComprador = ehWhatsapp;
+
+  var btn = document.getElementById('btnEnviarComprovante');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> Enviando…';
+
+  try {
+    var r = await chamarGas({
+      acao: 'rifaEnviarComprovante',
+      numeros: estado.numerosReservados,
+      nome: nome,
+      telefone: telefone,
+      ehWhatsapp: ehWhatsapp,
+      arquivoBase64: estado.arquivoBase64,
+      mimeType: estado.arquivoMime,
+      nomeArquivo: estado.arquivoNome
+    });
+    if (!r.ok) {
+      erroEl.textContent = r.erro || 'Não foi possível enviar o comprovante. Tente de novo.';
+      erroEl.style.display = 'block';
+      btn.disabled = false;
+      btn.textContent = 'Enviar comprovante';
+      return;
+    }
+    registrarMeusNumeros(estado.numerosReservados, nome, telefone, ehWhatsapp);
+    abrirModalSucesso();
+  } catch (e) {
+    erroEl.textContent = 'Erro de conexão ao enviar o comprovante. Tente de novo.';
+    erroEl.style.display = 'block';
+    btn.disabled = false;
+    btn.textContent = 'Enviar comprovante';
+  }
+}
+
+function abrirModalSucesso() {
+  document.getElementById('modalConteudo').innerHTML =
+    '<div class="sucesso">' +
+    '<div class="check">🎉</div>' +
+    '<h3>Comprovante enviado!</h3>' +
+    '<p>Assim que confirmarmos o pagamento, o(s) número(s) <b>' + estado.numerosReservados.join(', ') + '</b> ' +
+    'ficam definitivamente seus. Boa sorte! 🍀</p>' +
+    '<button class="btn btn-primario" id="btnFecharSucesso" style="width:100%; margin-top:10px;">Fechar</button>' +
+    '</div>';
+  document.getElementById('btnFecharSucesso').addEventListener('click', function () {
+    fecharModal();
+    estado.numerosReservados = [];
+    carregarGrade();
+    renderizarBarra();
+  });
+}
+
+function abrirOverlay() { document.getElementById('overlayModal').classList.add('visivel'); }
+function fecharModal() { document.getElementById('overlayModal').classList.remove('visivel'); }
+
+// ───────────────────────────
+// INICIALIZAÇÃO
+// ───────────────────────────
+
+(async function iniciar() {
+  await carregarConfig();
+  await carregarGrade();
+  renderizarBarra();
+  // atualização "em tempo real" — repolling a cada 6s
+  setInterval(carregarGrade, 6000);
+})();

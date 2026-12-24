@@ -1,0 +1,885 @@
+// Rifa Solidária — painel admin
+// Backend: I.Merca GAS (ações "rifaAdmin*"), temporário — ver CLAUDE.md
+
+var URL_GAS = 'https://script.google.com/macros/s/AKfycbx0sLqEbERBL50mq5ZfzXBqEUz5V0LS77Jw15xpdlR9njleZKaRRnioKxPT7P1LP53-1Q/exec';
+
+var estado = {
+  adminToken: localStorage.getItem('rifa_admin_token') || '',
+  valorNumero: 15
+};
+
+async function chamarGas(payload) {
+  payload.adminToken = estado.adminToken;
+  var resp = await fetch(URL_GAS, { method: 'POST', body: JSON.stringify(payload), redirect: 'follow' });
+  if (!resp.ok) throw new Error('Erro de rede: ' + resp.status);
+  return await resp.json();
+}
+
+document.getElementById('btnVerificarPin').addEventListener('click', async function () {
+  var pin = document.getElementById('campoPin').value.trim();
+  var erroEl = document.getElementById('erroPin');
+  erroEl.textContent = '';
+  if (!pin) { erroEl.textContent = 'Digite o PIN.'; return; }
+
+  var btn = document.getElementById('btnVerificarPin');
+  btn.disabled = true;
+  btn.textContent = 'Verificando…';
+  try {
+    var r = await fetch(URL_GAS, { method: 'POST', body: JSON.stringify({ acao: 'rifaVerificarPin', pin: pin }), redirect: 'follow' });
+    var json = await r.json();
+    if (!json.ok) {
+      erroEl.textContent = json.erro || 'PIN incorreto.';
+      btn.disabled = false;
+      btn.textContent = 'Confirmar';
+      return;
+    }
+    document.getElementById('telaPin').style.display = 'none';
+    if (json.precisaTrocarPin) {
+      estado.pinAtual = pin; // só em memória, nunca salvo — usado uma vez pra confirmar a troca
+      document.getElementById('telaTrocarPin').style.display = 'block';
+    } else {
+      document.getElementById('telaLogin').style.display = 'block';
+    }
+  } catch (e) {
+    erroEl.textContent = 'Erro de conexão. Tente de novo.';
+    btn.disabled = false;
+    btn.textContent = 'Confirmar';
+  }
+});
+
+document.getElementById('campoPin').addEventListener('keydown', function (ev) {
+  if (ev.key === 'Enter') document.getElementById('btnVerificarPin').click();
+});
+
+document.getElementById('btnSalvarNovoPin').addEventListener('click', async function () {
+  var novo = document.getElementById('campoNovoPin').value.trim();
+  var confirma = document.getElementById('campoNovoPinConfirma').value.trim();
+  var erroEl = document.getElementById('erroTrocarPin');
+  erroEl.textContent = '';
+
+  if (!/^[0-9]{4,8}$/.test(novo)) { erroEl.textContent = 'O PIN precisa ter entre 4 e 8 números.'; return; }
+  if (novo !== confirma) { erroEl.textContent = 'Os dois PINs não são iguais.'; return; }
+
+  var btn = document.getElementById('btnSalvarNovoPin');
+  btn.disabled = true;
+  btn.textContent = 'Salvando…';
+  try {
+    var r = await fetch(URL_GAS, {
+      method: 'POST',
+      body: JSON.stringify({ acao: 'rifaTrocarPin', pinAtual: estado.pinAtual, pinNovo: novo }),
+      redirect: 'follow'
+    });
+    var json = await r.json();
+    if (!json.ok) {
+      erroEl.textContent = json.erro || 'Não foi possível salvar o novo PIN.';
+      btn.disabled = false;
+      btn.textContent = 'Salvar novo PIN';
+      return;
+    }
+    estado.pinAtual = '';
+    document.getElementById('telaTrocarPin').style.display = 'none';
+    document.getElementById('telaLogin').style.display = 'block';
+  } catch (e) {
+    erroEl.textContent = 'Erro de conexão. Tente de novo.';
+    btn.disabled = false;
+    btn.textContent = 'Salvar novo PIN';
+  }
+});
+
+document.getElementById('btnEntrar').addEventListener('click', async function () {
+  var token = document.getElementById('campoToken').value.trim();
+  var erroEl = document.getElementById('erroLogin');
+  erroEl.textContent = '';
+  if (!token) { erroEl.textContent = 'Cole o token admin.'; return; }
+  estado.adminToken = token;
+  try {
+    var cfg = await chamarGas({ acao: 'rifaAdminGetConfig' });
+    if (!cfg.ok) { erroEl.textContent = 'Token inválido.'; return; }
+    estado.valorNumero = Number(cfg.valor_numero) || 15;
+    preencherFormularioConfig(cfg);
+    localStorage.setItem('rifa_admin_token', token);
+    document.getElementById('telaLogin').style.display = 'none';
+    document.getElementById('telaPainel').style.display = 'block';
+    carregarTudo();
+    setInterval(carregarTudo, 15000);
+  } catch (e) {
+    erroEl.textContent = 'Erro de conexão. Tente de novo.';
+  }
+});
+
+// mapeia id do campo no formulário → chave na Config
+var MAPA_CAMPOS_CONFIG = {
+  cfgTituloRifa: 'titulo_rifa',
+  cfgSubtituloRifa: 'subtitulo_rifa',
+  cfgProdutoTitulo: 'produto_titulo',
+  cfgProdutoDescricao: 'produto_descricao',
+  cfgProdutoFotoUrl: 'produto_foto_url',
+  cfgPixChave: 'pix_chave',
+  cfgPixNome: 'pix_nome',
+  cfgValorNumero: 'valor_numero',
+  cfgTempoReserva: 'tempo_reserva_minutos',
+  cfgSogroNome: 'sogro_nome',
+  cfgSogroFotoUrl: 'sogro_foto_url',
+  cfgSogroHistoria: 'sogro_historia',
+  cfgSorteioMetodo: 'sorteio_metodo',
+  cfgSorteioPercentual: 'sorteio_percentual_gatilho',
+  cfgSorteioData: 'sorteio_data_hora',
+  cfgAdminEmail: 'admin_email',
+  cfgContatoWhatsapp: 'contato_whatsapp'
+};
+
+function preencherFormularioConfig(cfg) {
+  Object.keys(MAPA_CAMPOS_CONFIG).forEach(function (idCampo) {
+    var chave = MAPA_CAMPOS_CONFIG[idCampo];
+    var el = document.getElementById(idCampo);
+    if (el && cfg[chave] !== undefined) el.value = cfg[chave];
+  });
+}
+
+// espera a pessoa parar de digitar por `atraso`ms antes de rodar `fn` — sem
+// isso, salvar a cada tecla digitada manda uma chamada ao GAS por letra
+function debounce(fn, atraso) {
+  var timer = null;
+  return function () {
+    var args = arguments, ctx = this;
+    clearTimeout(timer);
+    timer = setTimeout(function () { fn.apply(ctx, args); }, atraso);
+  };
+}
+
+async function salvarConfig(automatico) {
+  var avisoEl = document.getElementById('avisoConfig');
+  var payload = { acao: 'rifaAdminAtualizarConfig' };
+  Object.keys(MAPA_CAMPOS_CONFIG).forEach(function (idCampo) {
+    var chave = MAPA_CAMPOS_CONFIG[idCampo];
+    var el = document.getElementById(idCampo);
+    payload[chave] = el ? el.value.trim() : '';
+  });
+
+  var btn = document.getElementById('btnSalvarConfig');
+  avisoEl.style.color = '#9aa4b8';
+  avisoEl.textContent = 'Salvando…';
+  if (!automatico) { btn.disabled = true; btn.textContent = 'Salvando…'; }
+  try {
+    var r = await chamarGas(payload);
+    if (!r.ok) {
+      avisoEl.style.color = '#fca5a5';
+      avisoEl.textContent = r.erro || 'Erro ao salvar.';
+    } else {
+      estado.valorNumero = Number(payload.valor_numero) || estado.valorNumero;
+      avisoEl.style.color = '#22c55e';
+      avisoEl.textContent = automatico
+        ? 'Salvo automaticamente ✓'
+        : 'Salvo! A página pública já reflete em poucos segundos.';
+    }
+  } catch (e) {
+    avisoEl.style.color = '#fca5a5';
+    avisoEl.textContent = 'Erro de conexão. Tente de novo.';
+  } finally {
+    if (!automatico) { btn.disabled = false; btn.textContent = 'Salvar conteúdo'; }
+  }
+}
+
+document.getElementById('btnSalvarConfig').addEventListener('click', function () { salvarConfig(false); });
+
+// salvamento automático: qualquer edição em qualquer campo do formulário
+// dispara o salvamento sozinho ~1,2s depois que a pessoa para de digitar —
+// o botão "Salvar conteúdo" continua ali, só não é mais obrigatório.
+// Timer exposto (não é um debounce() anônimo) pra poder ser cancelado por
+// "Reiniciar campanha" — sem isso, uma edição pendente no formulário podia
+// salvar sozinha por cima da Config recém-zerada, alguns segundos depois do
+// reinício, bem antes do reload automático da página.
+var timerConfigAutomatico = null;
+function agendarSalvarConfigAutomatico() {
+  clearTimeout(timerConfigAutomatico);
+  timerConfigAutomatico = setTimeout(function () { salvarConfig(true); }, 1200);
+}
+Object.keys(MAPA_CAMPOS_CONFIG).forEach(function (idCampo) {
+  var el = document.getElementById(idCampo);
+  if (el) el.addEventListener('input', agendarSalvarConfigAutomatico);
+});
+
+document.getElementById('btnReiniciarCampanha').addEventListener('click', async function () {
+  var avisoEl = document.getElementById('avisoReiniciar');
+  avisoEl.textContent = '';
+  var quantidade = parseInt(document.getElementById('reiniciarQuantidade').value, 10) || 100;
+  var pin = document.getElementById('reiniciarPin').value.trim();
+
+  if (!pin) { avisoEl.style.color = '#fca5a5'; avisoEl.textContent = 'Digite seu PIN atual pra confirmar.'; return; }
+  if (!confirm(
+    'ATENÇÃO: isso arquiva (não apaga) todos os números e vendas desta campanha, ' +
+    'zera a grade com ' + quantidade + ' números disponíveis, limpa produto/Pix/história/vencedor ' +
+    'e derruba o PIN pro inicial — você vai precisar trocar o PIN de novo no próximo acesso.\n\n' +
+    'Tem certeza que quer reiniciar tudo pra uma campanha nova?'
+  )) return;
+
+  // cancela qualquer salvamento automático pendente do formulário de conteúdo
+  // antes de reiniciar — sem isso, uma edição feita segundos antes podia
+  // disparar depois do reinício e sobrescrever a Config recém-zerada
+  clearTimeout(timerConfigAutomatico);
+
+  var btn = document.getElementById('btnReiniciarCampanha');
+  btn.disabled = true;
+  btn.textContent = 'Reiniciando…';
+  try {
+    var r = await chamarGas({ acao: 'rifaAdminReiniciarCampanha', quantidadeInicial: quantidade, pinConfirmacao: pin });
+    if (!r.ok) {
+      avisoEl.style.color = '#fca5a5';
+      avisoEl.textContent = r.erro || 'Erro ao reiniciar.';
+      btn.disabled = false;
+      btn.textContent = 'Reiniciar tudo';
+      return;
+    }
+    avisoEl.style.color = '#22c55e';
+    avisoEl.textContent = 'Campanha reiniciada! Dados antigos arquivados em "' + r.arquivoCriado + '". ' +
+      'Comprovantes novos vão pra pasta "' + r.pastaCampanha + '" no Drive (a pasta antiga fica intacta). ' +
+      'Esta página vai recarregar e pedir o PIN inicial de novo em instantes.';
+    localStorage.removeItem('rifa_admin_token');
+    setTimeout(function () { window.location.reload(); }, 3500);
+  } catch (e) {
+    avisoEl.style.color = '#fca5a5';
+    avisoEl.textContent = 'Erro de conexão. Tente de novo.';
+    btn.disabled = false;
+    btn.textContent = 'Reiniciar tudo';
+  }
+});
+
+async function carregarTudo() {
+  await Promise.all([carregarPendentes(), carregarVendidos(), carregarTotalNumeros()]);
+}
+
+async function carregarTotalNumeros() {
+  try {
+    var r = await chamarGas({ acao: 'rifaGetGrade' });
+    if (r.ok) document.getElementById('statTotalNumeros').textContent = r.grade.length;
+  } catch (e) { /* não crítico — estatística, não bloqueia o painel */ }
+}
+
+function rotuloTelefone(telefone, ehWhatsapp) {
+  if (!telefone) return '(sem telefone)';
+  return telefone + (ehWhatsapp ? ' 📱 WhatsApp' : ' ☎️ não é WhatsApp');
+}
+
+function formatarData(ts) {
+  if (!ts) return '';
+  var d = new Date(ts);
+  if (isNaN(d.getTime())) return '';
+  return d.toLocaleDateString('pt-BR') + ' ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+}
+
+async function carregarPendentes() {
+  var r = await chamarGas({ acao: 'rifaAdminListarReservas' });
+  var container = document.getElementById('listaPendentes');
+  if (!r.ok) { container.innerHTML = '<p class="vazio">Erro ao carregar.</p>'; return; }
+
+  document.getElementById('statPendentes').textContent = r.reservas.length;
+
+  if (!r.reservas.length) {
+    container.innerHTML = '<p class="vazio">Nenhuma reserva pendente no momento.</p>';
+    return;
+  }
+
+  container.innerHTML = r.reservas.map(function (res) {
+    var temComprovante = res.status === 'aguardando_confirmacao';
+    return (
+      '<div class="linha-reserva">' +
+      '<div>' +
+      '<b>Nº ' + res.numero + '</b> — ' + (res.nome || '(sem nome)') + ' · ' + rotuloTelefone(res.telefone, res.ehWhatsapp) +
+      '<br><span class="badge ' + res.status + '">' + (temComprovante ? 'Aguardando confirmação' : 'Reservado, sem comprovante') + '</span>' +
+      (temComprovante ? ' <a class="link-comprovante" href="' + res.comprovanteUrl + '" target="_blank">Ver comprovante</a>' : '') +
+      '<br><small style="color:#8a93a8;">Reservado em ' + formatarData(res.tsReserva) +
+      (res.tsComprovante ? ' · comprovante em ' + formatarData(res.tsComprovante) : '') + '</small>' +
+      '</div>' +
+      '<div class="acoes">' +
+      (temComprovante ? '<button class="btn btn-primario" onclick="confirmarPagamento(' + res.numero + ')">Confirmar</button>' : '') +
+      '<button class="btn btn-erro" onclick="cancelarReserva(' + res.numero + ')">Cancelar</button>' +
+      '</div>' +
+      '</div>'
+    );
+  }).join('');
+}
+
+async function carregarVendidos() {
+  var r = await chamarGas({ acao: 'rifaAdminListarVendidos' });
+  var container = document.getElementById('listaVendidos');
+  if (!r.ok) { container.innerHTML = '<p class="vazio">Erro ao carregar.</p>'; return; }
+
+  document.getElementById('statVendidos').textContent = r.vendidos.length;
+  document.getElementById('statArrecadado').textContent =
+    'R$ ' + (r.vendidos.length * estado.valorNumero).toFixed(2).replace('.', ',');
+
+  if (!r.vendidos.length) {
+    container.innerHTML = '<p class="vazio">Nenhum número vendido ainda.</p>';
+    return;
+  }
+
+  container.innerHTML = r.vendidos.map(function (v) {
+    return (
+      '<div class="linha-reserva">' +
+      '<div>' +
+      '<b>Nº ' + v.numero + '</b> — ' + (v.nome || '') + ' · ' + rotuloTelefone(v.telefone, v.ehWhatsapp) +
+      (v.comprovanteUrl ? ' <a class="link-comprovante" href="' + v.comprovanteUrl + '" target="_blank">Ver comprovante</a>' : '') +
+      (v.tsConfirmacao ? '<br><small style="color:#8a93a8;">Confirmado em ' + formatarData(v.tsConfirmacao) + '</small>' : '') +
+      '</div>' +
+      '<div class="acoes">' +
+      '<button class="btn btn-secundario" onclick="reverterConfirmacao(' + v.numero + ')">Reverter</button>' +
+      '<button class="btn btn-erro" onclick="cancelarReserva(' + v.numero + ')">Recusar</button>' +
+      '</div>' +
+      '</div>'
+    );
+  }).join('');
+}
+
+async function reverterConfirmacao(numero) {
+  if (!confirm('Reverter a confirmação do número ' + numero + '? Ele volta pra "aguardando confirmação" (o comprovante continua lá, não se perde nada) e deixa de contar como vendido.')) return;
+  var r = await chamarGas({ acao: 'rifaAdminReverterConfirmacao', numero: numero });
+  if (!r.ok) { alert(r.erro || 'Erro ao reverter.'); return; }
+  carregarTudo();
+}
+
+async function confirmarPagamento(numero) {
+  if (!confirm('Confirmar pagamento do número ' + numero + '? Isso marca como vendido definitivamente.')) return;
+  var r = await chamarGas({ acao: 'rifaAdminConfirmarPagamento', numero: numero });
+  if (!r.ok) { alert(r.erro || 'Erro ao confirmar.'); return; }
+  carregarTudo();
+}
+
+async function cancelarReserva(numero) {
+  if (!confirm('Cancelar a reserva do número ' + numero + '? Ele volta a ficar disponível pra qualquer pessoa.')) return;
+  var r = await chamarGas({ acao: 'rifaAdminCancelarReserva', numero: numero });
+  if (!r.ok) { alert(r.erro || 'Erro ao cancelar.'); return; }
+  carregarTudo();
+}
+
+document.getElementById('btnAdicionarBloco').addEventListener('click', async function () {
+  var avisoEl = document.getElementById('avisoBloco');
+  avisoEl.textContent = '';
+  var campo = document.getElementById('campoQuantidadeBloco');
+  var quantidade = parseInt(campo.value, 10);
+  if (!quantidade || quantidade < 1 || quantidade > 1000) {
+    avisoEl.style.color = '#fca5a5';
+    avisoEl.textContent = 'Digite uma quantidade válida (entre 1 e 1000).';
+    return;
+  }
+  if (!confirm('Adicionar mais ' + quantidade + ' números à rifa? Essa ação não pode ser desfeita sozinha.')) return;
+
+  var btn = document.getElementById('btnAdicionarBloco');
+  btn.disabled = true;
+  btn.textContent = 'Adicionando…';
+  try {
+    var r = await chamarGas({ acao: 'rifaAdminAdicionarBloco', quantidade: quantidade });
+    if (!r.ok) {
+      avisoEl.style.color = '#fca5a5';
+      avisoEl.textContent = r.erro || 'Erro ao adicionar o bloco.';
+    } else {
+      avisoEl.style.color = '#22c55e';
+      avisoEl.textContent = 'Pronto! Números ' + r.numeroInicial + ' a ' + r.numeroFinal + ' adicionados. Total agora: ' + r.novoTotal + '.';
+      campo.value = '';
+      document.getElementById('statTotalNumeros').textContent = r.novoTotal;
+    }
+  } catch (e) {
+    avisoEl.style.color = '#fca5a5';
+    avisoEl.textContent = 'Erro de conexão. Tente de novo.';
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Adicionar bloco';
+  }
+});
+
+// ───────────────────────────
+// SORTEIO GRAVADO NO NAVEGADOR
+// ───────────────────────────
+// Sorteia entre os números já confirmados/pagos usando o gerador aleatório
+// criptográfico do navegador (crypto.getRandomValues), grava a tela durante
+// a animação via MediaRecorder, e deixa pronto pra baixar ou enviar direto
+// pro Drive + aplicar como vencedor oficial. Tudo roda no próprio admin, sem
+// precisar de app de terceiro nem subir o vídeo manualmente.
+
+var estadoSorteio = {
+  elegiveis: [],       // [{numero, nome}] — só números 'vendido'
+  mediaRecorder: null,
+  chunks: [],
+  streamAtual: null,
+  blobVideo: null,
+  numeroSorteado: null,
+  nomeSorteado: null
+};
+
+// feature detection — navegador sem suporte (ex.: celular, navegador antigo)
+// não trava a página, só desativa o recurso com uma mensagem clara
+var suportaGravacaoSorteio = !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia && typeof MediaRecorder !== 'undefined');
+if (!suportaGravacaoSorteio) {
+  document.getElementById('infoElegiveis').textContent = 'Esse navegador não permite gravar a própria tela. Use um computador com Chrome ou Edge.';
+  document.getElementById('btnCarregarElegiveis').disabled = true;
+}
+
+document.getElementById('btnCarregarElegiveis').addEventListener('click', async function () {
+  var info = document.getElementById('infoElegiveis');
+  info.textContent = 'Carregando…';
+  var r = await chamarGas({ acao: 'rifaAdminListarVendidos' });
+  if (!r.ok) { info.textContent = 'Erro ao carregar os números confirmados/pagos.'; return; }
+  estadoSorteio.elegiveis = r.vendidos.map(function (v) { return { numero: v.numero, nome: v.nome }; });
+  if (estadoSorteio.elegiveis.length === 0) {
+    info.textContent = 'Nenhum número confirmado/pago ainda — ainda não dá pra sortear.';
+    document.getElementById('btnGravarSortear').disabled = true;
+  } else {
+    info.textContent = estadoSorteio.elegiveis.length + ' número(s) confirmado(s)/pago(s) elegível(eis) pro sorteio.';
+    document.getElementById('btnGravarSortear').disabled = false;
+  }
+});
+
+// Sorteio sem viés: rejeita valores que não dividem igualmente o espaço de
+// 32 bits, em vez de só aplicar "% max" direto (que levemente favoreceria
+// os números mais baixos quando a lista não é potência de 2).
+function sortearIndiceCripto(max) {
+  var array = new Uint32Array(1);
+  var limite = Math.floor(0xFFFFFFFF / max) * max;
+  var valor;
+  do {
+    window.crypto.getRandomValues(array);
+    valor = array[0];
+  } while (valor >= limite);
+  return valor % max;
+}
+
+function rodarAnimacaoSorteio() {
+  return new Promise(function (resolve) {
+    var elNumero = document.getElementById('numeroSorteioAnimado');
+    var elResultado = document.getElementById('resultadoSorteioAnimado');
+    elResultado.style.display = 'none';
+    var tiques = 0;
+    var totalTiques = 24;
+    var intervalo = 60;
+    function tique() {
+      // mesma proteção do aviso de 5s: se o sorteio foi cancelado no meio da
+      // animação (erro/queda de internet), simplesmente para de agendar o
+      // próximo tique e nunca resolve — cancelarSorteioPorErro já cuidou da
+      // tela e do recorder, não tem nada mais a fazer aqui
+      if (estadoSorteio.cancelado) return;
+      var idx = sortearIndiceCripto(estadoSorteio.elegiveis.length);
+      elNumero.textContent = estadoSorteio.elegiveis[idx].numero;
+      tiques++;
+      if (tiques < totalTiques) {
+        intervalo += 12; // desacelera gradualmente até parar
+        setTimeout(tique, intervalo);
+      } else {
+        // esse último sorteio é o que vale — os anteriores foram só pra animação
+        var idxFinal = sortearIndiceCripto(estadoSorteio.elegiveis.length);
+        var sorteado = estadoSorteio.elegiveis[idxFinal];
+        elNumero.textContent = sorteado.numero;
+        estadoSorteio.numeroSorteado = sorteado.numero;
+        estadoSorteio.nomeSorteado = sorteado.nome;
+        elResultado.style.display = 'block';
+        elResultado.textContent = '🏆 Sorteado: Nº ' + sorteado.numero + (sorteado.nome ? ' — ' + sorteado.nome : '');
+        setTimeout(resolve, 1200);
+      }
+    }
+    tique();
+  });
+}
+
+function pararGravacaoSorteio() {
+  if (estadoSorteio.mediaRecorder && estadoSorteio.mediaRecorder.state !== 'inactive') {
+    estadoSorteio.mediaRecorder.stop();
+  }
+  document.getElementById('btnPararGravacao').style.display = 'none';
+  var btnGravar = document.getElementById('btnGravarSortear');
+  btnGravar.style.display = 'inline-block';
+  btnGravar.disabled = false;
+  // se foi parado manualmente antes do sorteio terminar (ex.: durante o
+  // aviso de 5s ou no meio da animação), não deixa nada aberto na tela —
+  // o onstop já cuida de não gerar vídeo quando numeroSorteado ainda é null
+  document.getElementById('overlayAvisoSorteio').style.display = 'none';
+  document.getElementById('painelSorteioAnimado').style.display = 'none';
+}
+
+// Mostra o aviso ("só número vendido participa" + "se der erro, cancela")
+// já DURANTE a gravação, com uma contagem de 5s visível na tela — a pessoa
+// que assistir o vídeo depois vê o aviso sendo lido/contado antes do sorteio
+// disparar, não só o resultado pronto. Resolve a Promise quando o aviso some
+// sozinho e está na hora de rodar o sorteio de verdade.
+function mostrarAvisoAntesDoSorteio() {
+  return new Promise(function (resolve) {
+    var overlay = document.getElementById('overlayAvisoSorteio');
+    var contagemEl = document.getElementById('contagemAvisoSorteio');
+    var restante = 5;
+    overlay.style.display = 'flex';
+    contagemEl.textContent = 'Começando em ' + restante + '…';
+    estadoSorteio.intervaloAviso = setInterval(function () {
+      // se cancelarSorteioPorErro rodou nesse meio-tempo (ex.: internet caiu
+      // durante a contagem), não deixa esse intervalo "ressuscitar" o
+      // sorteio chamando resolve() depois do cancelamento já ter acontecido
+      if (estadoSorteio.cancelado) { clearInterval(estadoSorteio.intervaloAviso); return; }
+      restante--;
+      if (restante <= 0) {
+        clearInterval(estadoSorteio.intervaloAviso);
+        overlay.style.display = 'none';
+        resolve();
+      } else {
+        contagemEl.textContent = 'Começando em ' + restante + '…';
+      }
+    }, 1000);
+  });
+}
+
+// Cancela o sorteio em andamento por qualquer motivo (erro de página, queda
+// de internet, exceção inesperada) — descarta a gravação (não vira vídeo
+// nenhum, não sobra lixo pra enviar), esconde os painéis e deixa tudo pronto
+// pra tentar de novo do zero, sem travar o admin.
+function cancelarSorteioPorErro(motivo) {
+  estadoSorteio.cancelado = true;
+  if (estadoSorteio.intervaloAviso) { clearInterval(estadoSorteio.intervaloAviso); estadoSorteio.intervaloAviso = null; }
+  if (estadoSorteio.mediaRecorder && estadoSorteio.mediaRecorder.state !== 'inactive') {
+    estadoSorteio.mediaRecorder.onstop = null; // não gera vídeo de um sorteio cancelado
+    estadoSorteio.mediaRecorder.stop();
+  }
+  if (estadoSorteio.streamAtual) {
+    estadoSorteio.streamAtual.getTracks().forEach(function (t) { t.stop(); });
+  }
+  estadoSorteio.chunks = [];
+  estadoSorteio.numeroSorteado = null;
+  estadoSorteio.nomeSorteado = null;
+  document.getElementById('overlayAvisoSorteio').style.display = 'none';
+  document.getElementById('painelSorteioAnimado').style.display = 'none';
+  document.getElementById('btnPararGravacao').style.display = 'none';
+  var btnGravarCancelado = document.getElementById('btnGravarSortear');
+  btnGravarCancelado.style.display = 'inline-block';
+  btnGravarCancelado.disabled = false;
+  window.removeEventListener('offline', aoFicarOffline);
+  var avisoEl = document.getElementById('avisoSorteioAnimado');
+  avisoEl.style.color = '#fca5a5';
+  avisoEl.textContent = 'Sorteio cancelado (' + motivo + '). Nenhum vídeo foi salvo — pode clicar em "Gravar e sortear" de novo quando quiser.';
+}
+
+function aoFicarOffline() {
+  cancelarSorteioPorErro('a conexão com a internet caiu');
+}
+
+document.getElementById('btnGravarSortear').addEventListener('click', async function () {
+  if (!estadoSorteio.elegiveis.length) return;
+  // desabilita JÁ, antes de qualquer await — sem isso o botão fica clicável
+  // durante os vários segundos em que o diálogo "compartilhar tela" do
+  // navegador pode ficar aberto (o display:none só acontece depois que
+  // getDisplayMedia resolve), e um segundo clique nessa janela dispararia
+  // uma segunda gravação concorrente, corrompendo o estado global
+  // compartilhado (estadoSorteio.chunks, numeroSorteado, os elementos de
+  // tela da animação) entre as duas tentativas simultâneas.
+  this.disabled = true;
+  var avisoEl = document.getElementById('avisoSorteioAnimado');
+  avisoEl.textContent = '';
+  estadoSorteio.cancelado = false;
+  // estadoSorteio.mediaRecorder/streamAtual nunca voltam a null depois de uma
+  // primeira tentativa — essa flag local (não o estado global, que fica
+  // "sujo" de tentativas anteriores) é o que diz se ESTA tentativa chegou a
+  // iniciar a captura, pra decidir certo qual mensagem mostrar no catch
+  var iniciouCaptura = false;
+  try {
+    var stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+    iniciouCaptura = true;
+    estadoSorteio.streamAtual = stream;
+    estadoSorteio.chunks = [];
+    var mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9' : 'video/webm';
+    var recorder = new MediaRecorder(stream, { mimeType: mimeType });
+    estadoSorteio.mediaRecorder = recorder;
+    recorder.ondataavailable = function (e) { if (e.data && e.data.size > 0) estadoSorteio.chunks.push(e.data); };
+    recorder.onstop = function () {
+      stream.getTracks().forEach(function (t) { t.stop(); });
+      window.removeEventListener('offline', aoFicarOffline);
+      if (!estadoSorteio.numeroSorteado) return; // sorteio cancelado no meio — não monta vídeo nenhum
+      var blob = new Blob(estadoSorteio.chunks, { type: 'video/webm' });
+      estadoSorteio.blobVideo = blob;
+      document.getElementById('videoPreviaSorteio').src = URL.createObjectURL(blob);
+      document.getElementById('previaVideoSorteio').style.display = 'block';
+      var descricaoAuto = 'Sorteio realizado em ' + new Date().toLocaleString('pt-BR') +
+        ', entre ' + estadoSorteio.elegiveis.length + ' número(s) confirmado(s)/pago(s), usando o ' +
+        'gerador aleatório criptográfico do navegador. Número sorteado: ' + estadoSorteio.numeroSorteado +
+        (estadoSorteio.nomeSorteado ? ' — ' + estadoSorteio.nomeSorteado : '') + '.';
+      document.getElementById('descricaoAutomaticaSorteio').value = descricaoAuto;
+    };
+
+    // se o usuário clicar "Parar de compartilhar" na própria barra do
+    // navegador (em vez do nosso botão), trata como cancelamento completo —
+    // não só pararGravacaoSorteio(): se isso acontecer durante os 5s de
+    // aviso ou no meio da animação, o setInterval/setTimeout pendente ainda
+    // ia disparar sozinho mais tarde e "ressuscitar" um sorteio sem gravação
+    // nenhuma rodando por trás (número sorteado aparecendo na tela sem
+    // nenhum vídeo real sendo produzido) — cancelarSorteioPorErro já limpa
+    // tudo isso (intervalo, flag `cancelado`, onstop anulado)
+    stream.getVideoTracks()[0].addEventListener('ended', function () {
+      cancelarSorteioPorErro('o compartilhamento de tela foi interrompido');
+    });
+
+    // se a internet cair a qualquer momento entre o início da gravação e o
+    // fim do sorteio, cancela tudo automaticamente — sem isso o admin pode
+    // achar que deu certo e na verdade o resultado não é confiável
+    window.addEventListener('offline', aoFicarOffline);
+
+    recorder.start();
+    document.getElementById('btnGravarSortear').style.display = 'none';
+    document.getElementById('btnPararGravacao').style.display = 'inline-block';
+
+    // aviso + contagem de 5s ANTES do sorteio começar — já gravado, pra quem
+    // assistir depois ver a regra sendo explicada antes do número sair
+    await mostrarAvisoAntesDoSorteio();
+    if (estadoSorteio.cancelado) return; // caiu a internet bem durante os 5s — já tratado
+
+    document.getElementById('painelSorteioAnimado').style.display = 'block';
+    await rodarAnimacaoSorteio();
+    if (estadoSorteio.cancelado) return; // cancelado no meio da animação — já tratado
+
+    // segura mais 2.5s gravando o resultado na tela antes de encerrar sozinho
+    setTimeout(pararGravacaoSorteio, 2500);
+  } catch (e) {
+    // qualquer erro inesperado no meio do processo (ou o usuário cancelando
+    // o pedido de compartilhamento de tela) cancela o sorteio do mesmo jeito
+    // — nunca deixa um vídeo pela metade pronto pra enviar por engano
+    if (iniciouCaptura) {
+      cancelarSorteioPorErro('erro inesperado durante a gravação');
+    } else {
+      this.disabled = false; // nunca chegou a iniciar nada — nem getDisplayMedia resolveu
+      avisoEl.style.color = '#fca5a5';
+      avisoEl.textContent = 'Não foi possível gravar (você precisa permitir o compartilhamento de tela quando o navegador pedir).';
+    }
+  }
+});
+
+document.getElementById('btnPararGravacao').addEventListener('click', function () {
+  // se o sorteio já saiu (numeroSorteado já definido — ex.: clicou durante os
+  // 2.5s de espera depois do resultado), é só um "parar mais cedo" normal e
+  // o vídeo é montado igual. Se clicou ANTES do resultado sair (durante o
+  // aviso de 5s ou no meio da animação), é um cancelamento de verdade — sem
+  // isso, o setInterval/setTimeout pendente da etapa em andamento ia
+  // continuar e disparar o sorteio sozinho, sem gravação nenhuma rodando atrás.
+  if (estadoSorteio.numeroSorteado) {
+    pararGravacaoSorteio();
+  } else {
+    cancelarSorteioPorErro('parado manualmente antes do sorteio terminar');
+  }
+});
+
+document.getElementById('btnBaixarVideoSorteio').addEventListener('click', function () {
+  if (!estadoSorteio.blobVideo) return;
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(estadoSorteio.blobVideo);
+  a.download = 'sorteio_numero_' + estadoSorteio.numeroSorteado + '.webm';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+});
+
+// descarta a gravação (teste ou ruim) sem baixar nem subir pro Drive — libera
+// o painel pra gravar de novo do zero. Não mexe em nada que já foi
+// efetivamente enviado/aplicado; só apaga o que ainda está só no navegador.
+document.getElementById('btnApagarVideoSorteio').addEventListener('click', function () {
+  if (!confirm('Apagar esta gravação? Ela não foi enviada e será descartada.')) return;
+  estadoSorteio.blobVideo = null;
+  estadoSorteio.numeroSorteado = null;
+  estadoSorteio.nomeSorteado = null;
+  estadoSorteio.chunks = [];
+  var video = document.getElementById('videoPreviaSorteio');
+  video.pause();
+  video.removeAttribute('src');
+  video.load();
+  document.getElementById('descricaoAutomaticaSorteio').value = '';
+  document.getElementById('previaVideoSorteio').style.display = 'none';
+  document.getElementById('avisoSorteioAnimado').textContent = '';
+  document.getElementById('btnGravarSortear').style.display = 'inline-block';
+  document.getElementById('btnPararGravacao').style.display = 'none';
+});
+
+function blobParaBase64(blob) {
+  return new Promise(function (resolve, reject) {
+    var reader = new FileReader();
+    reader.onloadend = function () { resolve(reader.result.split(',')[1]); };
+    reader.onerror = reject;
+    reader.readAsDataURL(blob);
+  });
+}
+
+document.getElementById('btnEnviarVideoSorteio').addEventListener('click', async function () {
+  var avisoEl = document.getElementById('avisoSorteioAnimado');
+  avisoEl.textContent = '';
+  if (!estadoSorteio.blobVideo || !estadoSorteio.numeroSorteado) return;
+
+  var LIMITE_VIDEO_BYTES = 25 * 1024 * 1024;
+  if (estadoSorteio.blobVideo.size > LIMITE_VIDEO_BYTES) {
+    avisoEl.style.color = '#fca5a5';
+    avisoEl.textContent = 'Vídeo muito grande (~' + Math.round(estadoSorteio.blobVideo.size / 1024 / 1024) + ' MB). Grave um trecho mais curto e tente de novo.';
+    return;
+  }
+  if (!confirm('Marcar o número ' + estadoSorteio.numeroSorteado + ' como vencedor oficial e subir este vídeo? Isso já atualiza a página pública.')) return;
+
+  var btn = this;
+  btn.disabled = true;
+  avisoEl.style.color = '#c7cedd';
+  avisoEl.textContent = 'Enviando vídeo pro Drive, isso pode levar alguns segundos…';
+  try {
+    var base64 = await blobParaBase64(estadoSorteio.blobVideo);
+    var rUpload = await chamarGas({
+      acao: 'rifaAdminSubirVideoSorteio',
+      base64: base64,
+      mimeType: 'video/webm',
+      nomeArquivo: 'sorteio_numero_' + estadoSorteio.numeroSorteado + '.webm'
+    });
+    if (!rUpload.ok) {
+      avisoEl.style.color = '#fca5a5';
+      avisoEl.textContent = rUpload.erro || 'Erro ao enviar o vídeo.';
+      return;
+    }
+
+    var descricao = document.getElementById('descricaoAutomaticaSorteio').value.trim();
+
+    var rVencedor = await chamarGas({ acao: 'rifaAdminDefinirVencedor', numero: estadoSorteio.numeroSorteado, nomeExibicao: estadoSorteio.nomeSorteado || '' });
+    if (!rVencedor.ok) {
+      avisoEl.style.color = '#fca5a5';
+      avisoEl.textContent = 'Vídeo enviado, mas houve erro ao marcar o vencedor: ' + (rVencedor.erro || '');
+      return;
+    }
+
+    var rVideo = await chamarGas({ acao: 'rifaAdminDefinirVideoSorteio', url: rUpload.url, descricao: descricao });
+    if (!rVideo.ok) {
+      avisoEl.style.color = '#fca5a5';
+      avisoEl.textContent = 'Vencedor marcado, mas houve erro ao salvar o link do vídeo: ' + (rVideo.erro || '');
+      return;
+    }
+
+    // log de auditoria — não bloqueia o fluxo se falhar, é só histórico extra
+    chamarGas({
+      acao: 'rifaAdminRegistrarSorteio',
+      numero: estadoSorteio.numeroSorteado,
+      nome: estadoSorteio.nomeSorteado || '',
+      metodo: 'interno - navegador (crypto.getRandomValues)',
+      observacao: descricao
+    }).catch(function () {});
+
+    avisoEl.style.color = '#22c55e';
+    avisoEl.textContent = 'Pronto! Vencedor marcado, vídeo disponível, botão liberado na página pública.';
+    document.getElementById('campoVencedorNumero').value = estadoSorteio.numeroSorteado;
+    document.getElementById('campoVencedorNome').value = estadoSorteio.nomeSorteado || '';
+    document.getElementById('campoVideoSorteioUrl').value = rUpload.url;
+    document.getElementById('campoVideoSorteioDescricao').value = descricao;
+  } catch (e) {
+    avisoEl.style.color = '#fca5a5';
+    avisoEl.textContent = 'Erro de conexão ao enviar. Tente de novo.';
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+document.getElementById('btnDefinirVencedor').addEventListener('click', async function () {
+  var avisoEl = document.getElementById('avisoVencedor');
+  avisoEl.textContent = '';
+  var numero = parseInt(document.getElementById('campoVencedorNumero').value, 10);
+  var nomeExibicao = document.getElementById('campoVencedorNome').value.trim();
+  if (!numero) { avisoEl.style.color = '#fca5a5'; avisoEl.textContent = 'Digite o número sorteado.'; return; }
+  if (!confirm('Marcar o número ' + numero + ' como vencedor? Ele aparece destacado pra todo mundo na página pública.')) return;
+
+  var r = await chamarGas({ acao: 'rifaAdminDefinirVencedor', numero: numero, nomeExibicao: nomeExibicao });
+  if (!r.ok) {
+    avisoEl.style.color = '#fca5a5';
+    avisoEl.textContent = r.erro || 'Erro ao marcar o vencedor.';
+  } else {
+    avisoEl.style.color = '#22c55e';
+    avisoEl.textContent = 'Vencedor marcado! Já aparece na página pública em poucos segundos.';
+  }
+});
+
+document.getElementById('btnLimparVencedor').addEventListener('click', async function () {
+  if (!confirm('Remover o destaque de vencedor da página pública?')) return;
+  var r = await chamarGas({ acao: 'rifaAdminDefinirVencedor', numero: 0 });
+  var avisoEl = document.getElementById('avisoVencedor');
+  if (!r.ok) { avisoEl.style.color = '#fca5a5'; avisoEl.textContent = r.erro || 'Erro ao remover.'; }
+  else {
+    avisoEl.style.color = '#22c55e';
+    avisoEl.textContent = 'Destaque removido.';
+    document.getElementById('campoVencedorNumero').value = '';
+    document.getElementById('campoVencedorNome').value = '';
+    // rifaAdminDefinirVencedor(0) também apaga o link/descrição do vídeo e a
+    // mensagem extra no backend — reflete isso aqui pra não ficar nada
+    // "fantasma" visualmente
+    document.getElementById('campoVideoSorteioUrl').value = '';
+    document.getElementById('campoVideoSorteioDescricao').value = '';
+    document.getElementById('campoMensagemVencedor').value = '';
+  }
+});
+
+async function salvarMensagemVencedor(automatico) {
+  var avisoEl = document.getElementById('avisoMensagemVencedor');
+  var mensagem = document.getElementById('campoMensagemVencedor').value.trim();
+  avisoEl.style.color = '#9aa4b8';
+  avisoEl.textContent = 'Salvando…';
+  var r = await chamarGas({ acao: 'rifaAdminDefinirMensagemVencedor', mensagem: mensagem });
+  if (!r.ok) {
+    avisoEl.style.color = '#fca5a5';
+    avisoEl.textContent = r.erro || 'Erro ao salvar a mensagem.';
+  } else {
+    avisoEl.style.color = '#22c55e';
+    avisoEl.textContent = automatico
+      ? 'Salvo automaticamente ✓'
+      : (mensagem ? 'Mensagem salva! Já aparece no popup do vencedor e no "Ver prêmio".' : 'Mensagem removida.');
+  }
+}
+
+document.getElementById('btnSalvarMensagemVencedor').addEventListener('click', function () { salvarMensagemVencedor(false); });
+document.getElementById('campoMensagemVencedor').addEventListener('input', debounce(function () { salvarMensagemVencedor(true); }, 1200));
+
+document.getElementById('btnLimparMensagemVencedor').addEventListener('click', async function () {
+  if (!confirm('Remover a mensagem de agradecimento personalizada?')) return;
+  var r = await chamarGas({ acao: 'rifaAdminDefinirMensagemVencedor', mensagem: '' });
+  var avisoEl = document.getElementById('avisoMensagemVencedor');
+  if (!r.ok) { avisoEl.style.color = '#fca5a5'; avisoEl.textContent = r.erro || 'Erro ao remover.'; }
+  else {
+    avisoEl.style.color = '#22c55e';
+    avisoEl.textContent = 'Mensagem removida.';
+    document.getElementById('campoMensagemVencedor').value = '';
+  }
+});
+
+async function salvarVideoSorteio(automatico) {
+  var avisoEl = document.getElementById('avisoVideoSorteio');
+  var url = document.getElementById('campoVideoSorteioUrl').value.trim();
+  var descricao = document.getElementById('campoVideoSorteioDescricao').value.trim();
+  // no modo automático (digitando), um link ainda incompleto não é erro —
+  // só não salva nada até ter um link de verdade colado no campo
+  if (!url) {
+    if (!automatico) { avisoEl.style.color = '#fca5a5'; avisoEl.textContent = 'Cole o link do vídeo antes de salvar.'; }
+    return;
+  }
+  avisoEl.style.color = '#9aa4b8';
+  avisoEl.textContent = 'Salvando…';
+
+  var r = await chamarGas({ acao: 'rifaAdminDefinirVideoSorteio', url: url, descricao: descricao });
+  if (!r.ok) {
+    avisoEl.style.color = '#fca5a5';
+    avisoEl.textContent = r.erro || 'Erro ao salvar o link do vídeo.';
+  } else {
+    avisoEl.style.color = '#22c55e';
+    avisoEl.textContent = automatico
+      ? 'Salvo automaticamente ✓'
+      : 'Link salvo! O botão "Assistir ao sorteio" já aparece na página pública.';
+  }
+}
+
+document.getElementById('btnSalvarVideoSorteio').addEventListener('click', function () { salvarVideoSorteio(false); });
+var salvarVideoSorteioAutomatico = debounce(function () { salvarVideoSorteio(true); }, 1200);
+document.getElementById('campoVideoSorteioUrl').addEventListener('input', salvarVideoSorteioAutomatico);
+document.getElementById('campoVideoSorteioDescricao').addEventListener('input', salvarVideoSorteioAutomatico);
+
+document.getElementById('btnLimparVideoSorteio').addEventListener('click', async function () {
+  if (!confirm('Remover o vídeo do sorteio? O botão "Assistir ao sorteio" deixa de aparecer na página pública.')) return;
+  var r = await chamarGas({ acao: 'rifaAdminDefinirVideoSorteio', url: '' });
+  var avisoEl = document.getElementById('avisoVideoSorteio');
+  if (!r.ok) { avisoEl.style.color = '#fca5a5'; avisoEl.textContent = r.erro || 'Erro ao remover.'; }
+  else {
+    avisoEl.style.color = '#22c55e';
+    avisoEl.textContent = 'Vídeo removido.';
+    document.getElementById('campoVideoSorteioUrl').value = '';
+    document.getElementById('campoVideoSorteioDescricao').value = '';
+  }
+});
+
+// pré-preenche o token salvo (se houver), mas NUNCA pula a tela de PIN —
+// o PIN é a camada que protege contra o link cair em outra mão.
+if (estado.adminToken) {
+  document.getElementById('campoToken').value = estado.adminToken;
+}

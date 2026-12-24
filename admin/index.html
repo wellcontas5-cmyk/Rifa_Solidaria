@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rifa Solidária — Admin</title>
+<style>
+  :root {
+    --bg: #0f1420; --card: #1a2232; --card-2: #222c40;
+    --texto: #f4f6fb; --marca: #22c55e; --alerta: #f59e0b;
+    --erro: #ef4444; --roxo: #a855f7; --borda: #2c3850;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: 'Segoe UI', Roboto, Arial, sans-serif;
+    background: var(--bg); color: var(--texto); min-height: 100vh;
+  }
+  .container { max-width: 880px; margin: 0 auto; padding: 24px 16px 60px; }
+  h1 { font-size: 1.4rem; }
+  .card {
+    background: var(--card); border: 1px solid var(--borda);
+    border-radius: 14px; padding: 18px; margin-bottom: 16px;
+  }
+  label { display: block; font-size: 0.85rem; color: #c7cedd; margin-bottom: 6px; }
+  input[type=password], input[type=text] {
+    width: 100%; padding: 10px 12px; border-radius: 8px;
+    border: 1px solid var(--borda); background: var(--card-2); color: var(--texto);
+  }
+  .btn {
+    border: none; border-radius: 8px; padding: 10px 16px;
+    font-weight: 700; cursor: pointer; font-size: 0.9rem;
+  }
+  .btn-primario { background: var(--marca); color: #06220f; }
+  .btn-erro { background: var(--erro); color: #fff; }
+  .btn-secundario { background: transparent; color: #c7cedd; border: 1px solid var(--borda); }
+  .linha-reserva {
+    display: flex; justify-content: space-between; align-items: center;
+    gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--borda); flex-wrap: wrap;
+  }
+  .linha-reserva:last-child { border-bottom: none; }
+  .badge {
+    padding: 3px 10px; border-radius: 999px; font-size: 0.75rem; font-weight: 700;
+  }
+  .badge.reservado { background: var(--alerta); color: #3a2400; }
+  .badge.aguardando_confirmacao { background: var(--roxo); color: #fff; }
+  .acoes { display: flex; gap: 8px; }
+  .vazio { color: #8a93a8; font-size: 0.9rem; padding: 20px 0; text-align: center; }
+  a.link-comprovante { color: var(--marca); }
+  #telaLogin { max-width: 320px; margin: 80px auto; }
+  .resumo-topo { display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; }
+  .resumo-topo .stat { background: var(--card); border: 1px solid var(--borda); border-radius: 10px; padding: 12px 16px; flex: 1; min-width: 120px; text-align: center; }
+  .resumo-topo .stat b { display: block; font-size: 1.4rem; color: var(--marca); }
+</style>
+</head>
+<body>
+
+<div class="container" id="telaPin" style="max-width:320px; margin:80px auto;">
+  <h1>Rifa Solidária — Admin</h1>
+  <div class="card">
+    <label>PIN de acesso</label>
+    <input type="password" id="campoPin" inputmode="numeric" placeholder="Digite o PIN">
+    <button class="btn btn-primario" id="btnVerificarPin" style="margin-top:12px; width:100%;">Confirmar</button>
+    <div id="erroPin" style="color:#fca5a5; margin-top:8px; font-size:0.85rem;"></div>
+  </div>
+</div>
+
+<div class="container" id="telaTrocarPin" style="display:none; max-width:320px; margin:80px auto;">
+  <h1>Defina seu novo PIN</h1>
+  <div class="card">
+    <p style="color:#c7cedd; font-size:0.9rem; margin-top:0;">
+      Primeiro acesso — por segurança, escolha um PIN só seu antes de continuar.
+      O PIN inicial deixa de funcionar assim que você confirmar.
+    </p>
+    <label>Novo PIN (4 a 8 números)</label>
+    <input type="password" id="campoNovoPin" inputmode="numeric" placeholder="Novo PIN">
+    <label>Confirme o novo PIN</label>
+    <input type="password" id="campoNovoPinConfirma" inputmode="numeric" placeholder="Repita o novo PIN">
+    <button class="btn btn-primario" id="btnSalvarNovoPin" style="margin-top:12px; width:100%;">Salvar novo PIN</button>
+    <div id="erroTrocarPin" style="color:#fca5a5; margin-top:8px; font-size:0.85rem;"></div>
+  </div>
+</div>
+
+<div class="container" id="telaLogin" style="display:none;">
+  <h1>Rifa Solidária — Admin</h1>
+  <div class="card">
+    <label>Token admin</label>
+    <input type="password" id="campoToken" placeholder="Cole o ADMIN_TOKEN do GAS">
+    <button class="btn btn-primario" id="btnEntrar" style="margin-top:12px; width:100%;">Entrar</button>
+    <div id="erroLogin" style="color:#fca5a5; margin-top:8px; font-size:0.85rem;"></div>
+  </div>
+</div>
+
+<div class="container" id="telaPainel" style="display:none;">
+  <h1>Rifa Solidária — Admin</h1>
+
+  <div class="resumo-topo">
+    <div class="stat"><b id="statVendidos">0</b>vendidos</div>
+    <div class="stat"><b id="statPendentes">0</b>pendentes</div>
+    <div class="stat"><b id="statArrecadado">R$ 0</b>arrecadado</div>
+    <div class="stat"><b id="statTotalNumeros">0</b>números na rifa</div>
+  </div>
+
+  <div class="card">
+    <h3>Adicionar mais números</h3>
+    <p style="color:#c7cedd; font-size:0.9rem; margin-top:0;">
+      Cria um novo bloco de números em sequência (ex.: se já tem 100, adicionar 50
+      cria 101 a 150). A página pública atualiza sozinha em poucos segundos.
+    </p>
+    <label>Quantidade de números a adicionar</label>
+    <input type="text" id="campoQuantidadeBloco" placeholder="Ex.: 100" style="max-width:160px;">
+    <button class="btn btn-primario" id="btnAdicionarBloco" style="margin-top:12px;">Adicionar bloco</button>
+    <div id="avisoBloco" style="margin-top:10px; font-size:0.85rem;"></div>
+  </div>
+
+  <div class="card">
+    <h3>Pendentes de confirmação</h3>
+    <div id="listaPendentes"><p class="vazio">Carregando…</p></div>
+  </div>
+
+  <div class="card">
+    <h3>Números vendidos (confirmados)</h3>
+    <div id="listaVendidos"><p class="vazio">Carregando…</p></div>
+  </div>
+
+  <div class="card">
+    <h3>🎲 Gerar sorteio (gravado no navegador)</h3>
+    <p style="color:#c7cedd; font-size:0.9rem; margin-top:0;">
+      Sorteia, grava e sobe tudo sem sair daqui: clique em "Gravar e sortear",
+      escolha "esta aba" quando o navegador pedir pra compartilhar a tela, e o
+      sorteio roda sozinho entre os números já <b>confirmados/pagos</b> (usa o
+      gerador aleatório criptográfico do próprio navegador). No final, você
+      pode baixar o vídeo ou já enviar direto pro Drive e aplicar o resultado.
+      Funciona só em navegador de computador (Chrome/Edge) — celular não
+      permite gravar a própria tela dessa forma.
+    </p>
+    <div style="display:flex; gap:8px; margin-bottom:10px;">
+      <button class="btn btn-secundario" id="btnCarregarElegiveis">Carregar números elegíveis</button>
+    </div>
+    <div id="infoElegiveis" style="color:#c7cedd; font-size:0.9rem; margin-bottom:10px;"></div>
+
+    <div id="painelSorteioAnimado" style="display:none;">
+      <div id="numeroSorteioAnimado" style="font-size:2.6rem; font-weight:800; text-align:center; margin:16px 0; color:#f59e0b;">—</div>
+      <div id="resultadoSorteioAnimado" style="text-align:center; font-size:1.1rem; display:none; margin-bottom:14px; color:#22c55e; font-weight:700;"></div>
+    </div>
+
+    <!-- Aviso lido em voz alta/na tela ANTES do sorteio, já durante a gravação —
+         explica a regra (só número vendido participa) e o que acontece se der
+         erro (sorteio cancelado, pode refazer). Some sozinho em 5s e dispara o
+         sorteio na sequência. -->
+    <div id="overlayAvisoSorteio" style="display:none; position:fixed; inset:0; background:rgba(5,8,16,0.88); z-index:9999; align-items:center; justify-content:center; padding:20px;">
+      <div style="background:var(--card); border:1px solid var(--borda); border-radius:14px; padding:28px; max-width:520px; text-align:center;">
+        <div style="font-size:2.2rem;">⚠️</div>
+        <h2 style="margin:10px 0;">Antes de começar</h2>
+        <p style="font-size:1.05rem; line-height:1.6; color:var(--texto);">
+          O sorteio considera <b>apenas os números já vendidos e confirmados</b>.
+          Números não vendidos não participam.
+        </p>
+        <p style="font-size:1.05rem; line-height:1.6; color:var(--texto);">
+          Se der algum problema durante a gravação — erro de página, queda de
+          internet, qualquer coisa assim — <b>o sorteio é cancelado
+          automaticamente</b> e pode ser refeito do zero sem nenhum problema.
+        </p>
+        <div id="contagemAvisoSorteio" style="font-size:1.3rem; font-weight:700; color:var(--alerta); margin-top:16px;">Começando em 5…</div>
+      </div>
+    </div>
+
+    <div style="display:flex; gap:8px; margin-bottom:10px;">
+      <button class="btn btn-primario" id="btnGravarSortear" disabled>Gravar e sortear</button>
+      <button class="btn btn-secundario" id="btnPararGravacao" style="display:none;">Parar gravação</button>
+    </div>
+
+    <div id="previaVideoSorteio" style="display:none;">
+      <video id="videoPreviaSorteio" controls style="width:100%; border-radius:10px; background:#000;"></video>
+      <label style="margin-top:10px;">Descrição (editável antes de enviar)</label>
+      <textarea id="descricaoAutomaticaSorteio" rows="3" style="width:100%; padding:10px 12px; border-radius:8px; border:1px solid var(--borda); background:var(--card-2); color:var(--texto); font-family:inherit; font-size:inherit; resize:vertical; box-sizing:border-box;"></textarea>
+      <div style="display:flex; gap:8px; margin-top:12px; flex-wrap:wrap;">
+        <button class="btn btn-secundario" id="btnBaixarVideoSorteio">Baixar vídeo</button>
+        <button class="btn btn-primario" id="btnEnviarVideoSorteio">Enviar pro Drive e aplicar como vencedor</button>
+        <button class="btn btn-secundario" id="btnApagarVideoSorteio" style="color:var(--erro); border-color:var(--erro);">Apagar vídeo</button>
+      </div>
+      <div id="avisoSorteioAnimado" style="margin-top:10px; font-size:0.85rem;"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>🏆 Sorteio — marcar o número vencedor</h3>
+    <p style="color:#c7cedd; font-size:0.9rem; margin-top:0;">
+      Só aceita um número que já está confirmado/pago. Assim que marcar, ele aparece
+      destacado e piscando na página pública pra todo mundo ver.
+    </p>
+    <label>Número sorteado</label>
+    <input type="text" id="campoVencedorNumero" placeholder="Ex.: 42" style="max-width:160px;">
+    <label>Nome a exibir (opcional)</label>
+    <input type="text" id="campoVencedorNome" placeholder="Ex.: Maria S.">
+    <div style="display:flex; gap:8px; margin-top:12px;">
+      <button class="btn btn-primario" id="btnDefinirVencedor">Marcar vencedor</button>
+      <button class="btn btn-secundario" id="btnLimparVencedor">Remover destaque</button>
+    </div>
+    <div id="avisoVencedor" style="margin-top:10px; font-size:0.85rem;"></div>
+    <hr style="border-color:#2a3550; margin:16px 0;">
+    <label>Link do vídeo do sorteio (Google Drive)</label>
+    <p style="color:#c7cedd; font-size:0.85rem; margin-top:0;">
+      Grave a tela do sorteio (app de terceiro conferindo contra a Loteria Federal
+      ou outro resultado público), suba o vídeo manualmente no Drive, compartilhe
+      "qualquer pessoa com o link pode visualizar" e cole o link aqui. O botão
+      "🎥 Assistir ao sorteio" só aparece na página pública depois que esse campo
+      estiver preenchido — enquanto estiver vazio, ninguém vê o botão.
+    </p>
+    <input type="text" id="campoVideoSorteioUrl" placeholder="https://drive.google.com/file/d/.../view">
+    <label style="margin-top:10px;">Descrição do sorteio (opcional, aparece junto do vídeo)</label>
+    <p style="color:#c7cedd; font-size:0.85rem; margin-top:0;">
+      Conte como foi, principalmente se precisou rodar mais de uma vez — ex.: "O
+      primeiro número sorteado foi o 58, mas ninguém tinha comprado ele. Rodamos
+      de novo e saiu o 37, que estava vendido — foi esse o vencedor."
+    </p>
+    <textarea id="campoVideoSorteioDescricao" rows="4" placeholder="Descreva como foi o sorteio..." style="width:100%; padding:10px 12px; border-radius:8px; border:1px solid var(--borda); background:var(--card-2); color:var(--texto); font-family:inherit; font-size:inherit; resize:vertical; box-sizing:border-box;"></textarea>
+    <div style="display:flex; gap:8px; margin-top:12px;">
+      <button class="btn btn-primario" id="btnSalvarVideoSorteio">Salvar link do vídeo</button>
+      <button class="btn btn-secundario" id="btnLimparVideoSorteio">Remover vídeo</button>
+    </div>
+    <div id="avisoVideoSorteio" style="margin-top:10px; font-size:0.85rem;"></div>
+    <hr style="border-color:#2a3550; margin:16px 0;">
+    <label>Mensagem de agradecimento (opcional, mais pessoal)</label>
+    <p style="color:#c7cedd; font-size:0.85rem; margin-top:0;">
+      Além do agradecimento padrão que já aparece sempre, você pode escrever
+      um recado específico dessa campanha — algo mais pessoal, contando como
+      foi, agradecendo do seu jeito. Aparece no popup do vencedor e também
+      sempre que alguém clicar em "Ver prêmio" na página pública. Deixe em
+      branco pra não mostrar nada extra.
+    </p>
+    <textarea id="campoMensagemVencedor" rows="4" placeholder="Ex.: Muito obrigado de coração a todos que participaram..." style="width:100%; padding:10px 12px; border-radius:8px; border:1px solid var(--borda); background:var(--card-2); color:var(--texto); font-family:inherit; font-size:inherit; resize:vertical; box-sizing:border-box;"></textarea>
+    <div style="display:flex; gap:8px; margin-top:12px;">
+      <button class="btn btn-primario" id="btnSalvarMensagemVencedor">Salvar mensagem</button>
+      <button class="btn btn-secundario" id="btnLimparMensagemVencedor">Remover mensagem</button>
+    </div>
+    <div id="avisoMensagemVencedor" style="margin-top:10px; font-size:0.85rem;"></div>
+  </div>
+
+  <div class="card">
+    <h3>✏️ Editar conteúdo da campanha</h3>
+    <p style="color:#c7cedd; font-size:0.9rem; margin-top:0;">
+      Tudo aqui já reflete sozinho na página pública assim que você salvar —
+      não precisa editar a planilha na mão.
+    </p>
+
+    <label>Título da rifa</label>
+    <input type="text" id="cfgTituloRifa" placeholder="Ex.: Rifa Solidária">
+    <label>Subtítulo / frase de efeito</label>
+    <input type="text" id="cfgSubtituloRifa" placeholder="Ex.: Toda ajuda vai direto para o tratamento.">
+
+    <label style="margin-top:18px;">Nome do produto sorteado</label>
+    <input type="text" id="cfgProdutoTitulo" placeholder="Ex.: Kit Natura Ekos Maracujá">
+    <label>Descrição do produto</label>
+    <input type="text" id="cfgProdutoDescricao" placeholder="Descrição curta do prêmio">
+    <label>Link da foto do produto (deixe vazio pra usar assets/produto_foto.jpg) — aceita link de compartilhamento do Drive, basta estar como "Qualquer pessoa com o link"</label>
+    <input type="text" id="cfgProdutoFotoUrl" placeholder="Cole o link do Drive ou de outra imagem">
+
+    <label style="margin-top:18px;">Chave Pix</label>
+    <input type="text" id="cfgPixChave" placeholder="Chave Pix copia-e-cola">
+    <label>Nome do titular da chave Pix</label>
+    <input type="text" id="cfgPixNome" placeholder="Nome completo">
+    <label>Valor por número (R$)</label>
+    <input type="text" id="cfgValorNumero" placeholder="15" style="max-width:120px;">
+    <label>Tempo de reserva sem comprovante (minutos)</label>
+    <input type="text" id="cfgTempoReserva" placeholder="30" style="max-width:120px;">
+
+    <label style="margin-top:18px;">Nome de quem a rifa ajuda (opcional)</label>
+    <input type="text" id="cfgSogroNome" placeholder="Ex.: João">
+    <label>Link da foto (deixe vazio pra usar assets/sogro_foto.jpg) — aceita link de compartilhamento do Drive, basta estar como "Qualquer pessoa com o link"</label>
+    <input type="text" id="cfgSogroFotoUrl" placeholder="Cole o link do Drive ou de outra imagem">
+    <label>Relato / história (deixe vazio pra não mostrar esse bloco)</label>
+    <input type="text" id="cfgSogroHistoria" placeholder="O relato que aparece na página">
+
+    <label style="margin-top:18px;">Método do sorteio</label>
+    <input type="text" id="cfgSorteioMetodo" placeholder="Ex.: Sorteio ao vivo gravado na própria plataforma, ou Loteria Federal">
+    <label>% de vendas pra marcar a data do sorteio</label>
+    <input type="text" id="cfgSorteioPercentual" placeholder="95" style="max-width:120px;">
+    <label>Data/hora do sorteio (deixe vazio até decidir)</label>
+    <input type="text" id="cfgSorteioData" placeholder="Ex.: 2027-01-20T20:00">
+
+    <label style="margin-top:18px;">Seu e-mail (avisos de comprovante novo)</label>
+    <input type="text" id="cfgAdminEmail" placeholder="seuemail@gmail.com">
+    <label>WhatsApp de contato (opcional — mesmo número de quem recebe o Pix; aparece na caixa do Pix e nas regras)</label>
+    <input type="text" id="cfgContatoWhatsapp" placeholder="(00) 00000-0000">
+
+    <button class="btn btn-primario" id="btnSalvarConfig" style="margin-top:16px; width:100%;">Salvar conteúdo</button>
+    <div id="avisoConfig" style="margin-top:10px; font-size:0.85rem;"></div>
+  </div>
+
+  <div class="card" style="border-color:var(--erro);">
+    <h3 style="color:#fca5a5;">🔄 Reiniciar para uma campanha nova</h3>
+    <p style="color:#c7cedd; font-size:0.9rem;">
+      Pra reaproveitar esse mesmo sistema numa rifa futura. Isso <b>arquiva</b> (não apaga)
+      todos os números e vendas desta campanha numa aba separada da planilha, zera a grade
+      de números, limpa produto/Pix/história/vencedor, e <b>derruba o PIN pro inicial</b> —
+      o próximo acesso ao painel vai pedir pra trocar o PIN de novo, igual da primeira vez.
+    </p>
+    <label>Quantidade inicial de números da campanha nova</label>
+    <input type="text" id="reiniciarQuantidade" placeholder="100" style="max-width:120px;">
+    <label>Confirme seu PIN atual pra continuar</label>
+    <input type="password" id="reiniciarPin" placeholder="PIN atual">
+    <button class="btn btn-erro" id="btnReiniciarCampanha" style="margin-top:12px; width:100%;">Reiniciar tudo</button>
+    <div id="avisoReiniciar" style="margin-top:10px; font-size:0.85rem;"></div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>

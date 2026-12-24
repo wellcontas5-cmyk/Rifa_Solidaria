@@ -172,7 +172,16 @@ function renderizarRegras() {
   if (c.contato_whatsapp) {
     contatoEl.style.display = 'block';
     var quem = c.contato_nome ? ' ' + escaparHtml(c.contato_nome) : '';
-    contatoEl.innerHTML = '💬 Dúvidas? Chama' + quem + ' no WhatsApp: <b>' + escaparHtml(c.contato_whatsapp) + '</b>';
+    contatoEl.innerHTML = '💬 Dúvidas? Chama' + quem + ' no WhatsApp:<br>' +
+      '<b style="font-size:1.05em;">' + escaparHtml(c.contato_whatsapp) + '</b> ' +
+      '<button type="button" id="btnCopiarContato" class="btn btn-secundario" style="padding:2px 10px; font-size:0.8rem; margin-left:4px;">📋 Copiar</button>';
+    var btnCopiarContato = document.getElementById('btnCopiarContato');
+    btnCopiarContato.addEventListener('click', function () {
+      navigator.clipboard.writeText(c.contato_whatsapp || '').then(function () {
+        btnCopiarContato.textContent = 'Copiado! ✅';
+        setTimeout(function () { btnCopiarContato.textContent = '📋 Copiar'; }, 2000);
+      });
+    });
   } else {
     contatoEl.style.display = 'none';
   }

@@ -630,8 +630,10 @@ async function carregarVendidos() {
 
 async function reverterConfirmacao(numero, btn) {
   if (!confirm('Reverter a confirmação do número ' + numero + '? Ele volta pra "aguardando confirmação" (o comprovante continua lá, não se perde nada) e deixa de contar como vendido.')) return;
+  var pin = await pedirPin('Digite seu PIN atual pra confirmar:');
+  if (!pin) return;
   await comSpinner(btn, 'Revertendo…', async function () {
-    var r = await chamarGas({ acao: 'rifaAdminReverterConfirmacao', numero: numero });
+    var r = await chamarGas({ acao: 'rifaAdminReverterConfirmacao', numero: numero, pin: pin });
     if (!r.ok) { alert(r.erro || 'Erro ao reverter.'); return; }
     carregarTudo();
   });
@@ -648,17 +650,17 @@ async function confirmarPagamento(numero, btn) {
 
 // ehVendido=true quando chamado a partir da lista de vendidos ("Recusar") —
 // aí o número JÁ foi pago e confirmado, então cancelar desfaz uma venda de
-// verdade e exige reconfirmar o PIN. Vindo da lista de pendentes, o número
-// nunca chegou a ser vendido — cancela direto, sem PIN, como já era antes.
+// verdade. Vindo da lista de pendentes é mais leve (o número nunca chegou a
+// ser vendido), mas também pede o PIN — pode já ter nome/telefone/comprovante
+// reais de alguém, então não pode sair de um clique errado.
 async function cancelarReserva(numero, ehVendido, btn) {
-  var pin = '';
   if (ehVendido) {
     if (!confirm('Cancelar a VENDA CONFIRMADA do número ' + numero + '? Isso desfaz um pagamento já confirmado e libera o número pra qualquer pessoa. Essa ação pede o PIN.')) return;
-    pin = await pedirPin('Digite seu PIN atual pra confirmar o cancelamento:');
-    if (!pin) return;
   } else {
-    if (!confirm('Cancelar a reserva do número ' + numero + '? Ele volta a ficar disponível pra qualquer pessoa.')) return;
+    if (!confirm('Cancelar a reserva do número ' + numero + '? Ele volta a ficar disponível pra qualquer pessoa. Essa ação pede o PIN.')) return;
   }
+  var pin = await pedirPin('Digite seu PIN atual pra confirmar o cancelamento:');
+  if (!pin) return;
   await comSpinner(btn, 'Cancelando…', async function () {
     var r = await chamarGas({ acao: 'rifaAdminCancelarReserva', numero: numero, pin: pin });
     if (!r.ok) { alert(r.erro || 'Erro ao cancelar.'); return; }

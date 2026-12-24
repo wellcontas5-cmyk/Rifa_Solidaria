@@ -92,6 +92,7 @@
 
 <div class="container" id="telaPainel" style="display:none;">
   <h1>Rifa Solidária — Admin</h1>
+  <p id="indicadorCampanha" style="margin:-8px 0 16px; color:#9aa4b8; font-size:0.9rem;"></p>
 
   <div class="resumo-topo">
     <div class="stat"><b id="statVendidos">0</b>vendidos</div>
@@ -301,6 +302,24 @@
     <input type="password" id="reiniciarPin" placeholder="PIN atual">
     <button class="btn btn-erro" id="btnReiniciarCampanha" style="margin-top:12px; width:100%;">Reiniciar tudo</button>
     <div id="avisoReiniciar" style="margin-top:10px; font-size:0.85rem;"></div>
+  </div>
+
+  <div class="card" style="border-color:var(--erro);">
+    <h3 style="color:#fca5a5;">🗑️ Apagar tudo e zerar do absoluto zero</h3>
+    <p style="color:#c7cedd; font-size:0.9rem;">
+      Mais forte que "Reiniciar para uma campanha nova": aquele <b>arquiva</b> o histórico
+      (mantém as pastas antigas no Drive e a aba de arquivo na planilha). Este aqui
+      <b>apaga de vez</b> — manda TODAS as pastas de comprovantes e de backup JSON de
+      TODAS as campanhas pra lixeira do Drive, apaga as abas de arquivo e o histórico de
+      sorteios da planilha, e começa como se o sistema nunca tivesse sido usado. Use só se
+      quiser mesmo perder todo o histórico (ex.: testes antigos, campanha cancelada).
+    </p>
+    <label>Quantidade inicial de números</label>
+    <input type="text" id="apagarQuantidade" placeholder="100" style="max-width:120px;">
+    <label>Confirme seu PIN atual pra continuar</label>
+    <input type="password" id="apagarPin" placeholder="PIN atual">
+    <button class="btn btn-erro" id="btnApagarTudo" style="margin-top:12px; width:100%;">Apagar tudo de vez</button>
+    <div id="avisoApagarTudo" style="margin-top:10px; font-size:0.85rem;"></div>
   </div>
 </div>
 

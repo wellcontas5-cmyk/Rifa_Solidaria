@@ -287,17 +287,22 @@ function tratarCliqueNumero(numero) {
   if (rifaEncerrada()) { abrirModalInfoNumero(item); return; }
   if (item.status === 'disponivel' || estado.selecionados.includes(numero)) {
     alternarSelecao(numero);
-  } else if (item.status === 'reservado' && estado.meusNumeros[numero]) {
+  } else if (item.status === 'reservado') {
     retomarEnvioComprovante(numero);
   } else {
     abrirModalInfoNumero(item);
   }
 }
 
-// clicou num número amarelo que ESTE navegador reservou (nome/telefone já
-// batem no localStorage) — reabre direto o passo 2 (Pix + comprovante), já
-// juntando qualquer outro número pendente que também seja do mesmo lote,
-// em vez de só mostrar o popup de consulta sem nenhuma ação possível
+// clicou num número amarelo ainda "reservado" (sem comprovante, dentro dos
+// 30 min) — reabre direto o passo 2 (Pix + comprovante) pra preencher
+// nome/telefone e enviar o comprovante, mesmo que este navegador não seja
+// o mesmo que fez a reserva (a reserva em si já não exige identidade
+// nenhuma — qualquer um pode clicar "Reservar agora" sem preencher nada —,
+// então não faz sentido travar só a RETOMADA atrás do localStorage; isso
+// também cobre reservar no celular e terminar no computador, por exemplo).
+// Quando o navegador reconhece o número (estado.meusNumeros), usa isso só
+// pra pré-preencher nome/telefone — nunca pra decidir se abre ou não.
 function retomarEnvioComprovante(numero) {
   var meusPendentes = estado.grade
     .filter(function (g) { return g.status === 'reservado' && estado.meusNumeros[g.numero]; })
@@ -308,7 +313,7 @@ function retomarEnvioComprovante(numero) {
   // CLICADO — aceitável aqui porque mesmo navegador = mesma pessoa na
   // prática, e o comprovante enviado mostra os dois de qualquer forma pro
   // admin conferir manualmente antes de confirmar.
-  var dados = estado.meusNumeros[numero];
+  var dados = estado.meusNumeros[numero] || {};
   estado.numerosReservados = meusPendentes.length ? meusPendentes : [numero];
   estado.nomeComprador = dados.nome;
   estado.telefoneComprador = dados.telefone;

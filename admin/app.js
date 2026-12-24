@@ -134,6 +134,9 @@ function preencherFormularioConfig(cfg) {
     var el = document.getElementById(idCampo);
     if (el && cfg[chave] !== undefined) el.value = cfg[chave];
   });
+  var numero = Number(cfg.campanha_numero) || 1;
+  document.getElementById('indicadorCampanha').textContent =
+    '📋 Campanha ' + numero + (cfg.campanha_pasta_atual ? ' — pasta "' + cfg.campanha_pasta_atual + '"' : '');
 }
 
 // espera a pessoa parar de digitar por `atraso`ms antes de rodar `fn` — sem
@@ -244,6 +247,56 @@ document.getElementById('btnReiniciarCampanha').addEventListener('click', async 
   }
 });
 
+document.getElementById('btnApagarTudo').addEventListener('click', async function () {
+  var avisoEl = document.getElementById('avisoApagarTudo');
+  avisoEl.textContent = '';
+  var quantidade = parseInt(document.getElementById('apagarQuantidade').value, 10) || 100;
+  var pin = document.getElementById('apagarPin').value.trim();
+
+  if (!pin) { avisoEl.style.color = '#fca5a5'; avisoEl.textContent = 'Digite seu PIN atual pra confirmar.'; return; }
+  if (!confirm(
+    'ATENÇÃO: isso APAGA DE VEZ todas as pastas de comprovantes e de backup JSON de TODAS ' +
+    'as campanhas no Drive (vão pra lixeira), apaga o histórico de campanhas arquivadas e de ' +
+    'sorteios na planilha, zera a grade com ' + quantidade + ' números, limpa todo o conteúdo e ' +
+    'derruba o PIN pro inicial. Não é só esta campanha — é TUDO que já existiu nesse sistema.\n\n' +
+    'Tem certeza que quer apagar tudo e recomeçar do absoluto zero?'
+  )) return;
+  // segunda confirmação, digitada — uma ação desse tamanho não devia acontecer
+  // só com dois cliques em sequência (confirm() é fácil de clicar sem ler)
+  var digitado = prompt('Pra confirmar de vez, digite APAGAR (em maiúsculas):');
+  if (digitado !== 'APAGAR') {
+    avisoEl.style.color = '#fca5a5';
+    avisoEl.textContent = 'Cancelado — nada foi apagado.';
+    return;
+  }
+
+  clearTimeout(timerConfigAutomatico);
+
+  var btn = document.getElementById('btnApagarTudo');
+  btn.disabled = true;
+  btn.textContent = 'Apagando…';
+  try {
+    var r = await chamarGas({ acao: 'rifaAdminApagarTudoDeVez', quantidadeInicial: quantidade, pinConfirmacao: pin });
+    if (!r.ok) {
+      avisoEl.style.color = '#fca5a5';
+      avisoEl.textContent = r.erro || 'Erro ao apagar.';
+      btn.disabled = false;
+      btn.textContent = 'Apagar tudo de vez';
+      return;
+    }
+    avisoEl.style.color = '#22c55e';
+    avisoEl.textContent = 'Tudo apagado! Pastas antigas do Drive foram pra lixeira, histórico zerado. ' +
+      'Nova pasta: "' + r.pastaCampanha + '". Esta página vai recarregar e pedir o PIN inicial de novo em instantes.';
+    localStorage.removeItem('rifa_admin_token');
+    setTimeout(function () { window.location.reload(); }, 3500);
+  } catch (e) {
+    avisoEl.style.color = '#fca5a5';
+    avisoEl.textContent = 'Erro de conexão. Tente de novo.';
+    btn.disabled = false;
+    btn.textContent = 'Apagar tudo de vez';
+  }
+});
+
 async function carregarTudo() {
   await Promise.all([carregarPendentes(), carregarVendidos(), carregarTotalNumeros()]);
 }
@@ -323,7 +376,7 @@ async function carregarVendidos() {
       '</div>' +
       '<div class="acoes">' +
       '<button class="btn btn-secundario" onclick="reverterConfirmacao(' + v.numero + ')">Reverter</button>' +
-      '<button class="btn btn-erro" onclick="cancelarReserva(' + v.numero + ')">Recusar</button>' +
+      '<button class="btn btn-erro" onclick="cancelarReserva(' + v.numero + ', true)">Recusar</button>' +
       '</div>' +
       '</div>'
     );
@@ -344,9 +397,20 @@ async function confirmarPagamento(numero) {
   carregarTudo();
 }
 
-async function cancelarReserva(numero) {
-  if (!confirm('Cancelar a reserva do número ' + numero + '? Ele volta a ficar disponível pra qualquer pessoa.')) return;
-  var r = await chamarGas({ acao: 'rifaAdminCancelarReserva', numero: numero });
+// ehVendido=true quando chamado a partir da lista de vendidos ("Recusar") —
+// aí o número JÁ foi pago e confirmado, então cancelar desfaz uma venda de
+// verdade e exige reconfirmar o PIN. Vindo da lista de pendentes, o número
+// nunca chegou a ser vendido — cancela direto, sem PIN, como já era antes.
+async function cancelarReserva(numero, ehVendido) {
+  var pin = '';
+  if (ehVendido) {
+    if (!confirm('Cancelar a VENDA CONFIRMADA do número ' + numero + '? Isso desfaz um pagamento já confirmado e libera o número pra qualquer pessoa. Essa ação pede o PIN.')) return;
+    pin = prompt('Digite seu PIN atual pra confirmar o cancelamento:');
+    if (!pin) return;
+  } else {
+    if (!confirm('Cancelar a reserva do número ' + numero + '? Ele volta a ficar disponível pra qualquer pessoa.')) return;
+  }
+  var r = await chamarGas({ acao: 'rifaAdminCancelarReserva', numero: numero, pin: pin });
   if (!r.ok) { alert(r.erro || 'Erro ao cancelar.'); return; }
   carregarTudo();
 }

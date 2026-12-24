@@ -458,6 +458,7 @@ async function carregarPendentes() {
   if (!r.ok) { container.innerHTML = '<p class="vazio">Erro ao carregar.</p>'; return; }
 
   document.getElementById('statPendentes').textContent = r.reservas.length;
+  document.getElementById('contagemPendentes').textContent = '(' + r.reservas.length + ')';
 
   if (!r.reservas.length) {
     container.innerHTML = '<p class="vazio">Nenhuma reserva pendente no momento.</p>';
@@ -490,6 +491,7 @@ async function carregarVendidos() {
   if (!r.ok) { container.innerHTML = '<p class="vazio">Erro ao carregar.</p>'; return; }
 
   document.getElementById('statVendidos').textContent = r.vendidos.length;
+  document.getElementById('contagemVendidos').textContent = '(' + r.vendidos.length + ')';
   document.getElementById('statArrecadado').textContent =
     'R$ ' + (r.vendidos.length * estado.valorNumero).toFixed(2).replace('.', ',');
 

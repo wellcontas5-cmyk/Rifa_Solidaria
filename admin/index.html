@@ -68,6 +68,11 @@
   .grade-fotos .opcao-foto span { display: block; font-size: 0.75rem; margin-top: 4px; color: #c7cedd; }
   .grade-fotos .opcao-foto.selecionada { border-color: var(--marca); box-shadow: 0 0 0 1px var(--marca); }
   .grade-fotos .opcao-foto.selecionada span { color: var(--marca); font-weight: 700; }
+  summary { cursor: pointer; list-style: none; }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: '▸ '; color: #9aa4b8; }
+  details[open] summary::before { content: '▾ '; }
+  #contagemPendentes, #contagemVendidos { font-size: 0.85rem; color: #9aa4b8; font-weight: 400; }
 </style>
 </head>
 <body>
@@ -132,13 +137,17 @@
   </div>
 
   <div class="card">
-    <h3>Pendentes de confirmação</h3>
-    <div id="listaPendentes"><p class="vazio">Carregando…</p></div>
+    <details id="detalhesPendentes">
+      <summary><h3 style="display:inline;">Pendentes de confirmação <span id="contagemPendentes"></span></h3></summary>
+      <div id="listaPendentes" style="margin-top:12px;"><p class="vazio">Carregando…</p></div>
+    </details>
   </div>
 
   <div class="card">
-    <h3>Números vendidos (confirmados)</h3>
-    <div id="listaVendidos"><p class="vazio">Carregando…</p></div>
+    <details id="detalhesVendidos">
+      <summary><h3 style="display:inline;">Números vendidos (confirmados) <span id="contagemVendidos"></span></h3></summary>
+      <div id="listaVendidos" style="margin-top:12px;"><p class="vazio">Carregando…</p></div>
+    </details>
   </div>
 
   <div class="card">

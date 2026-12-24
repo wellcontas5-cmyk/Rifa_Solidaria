@@ -152,7 +152,13 @@ function carregarFotoLocal(elId, nomeArquivo, nomePadrao) {
   var el = document.getElementById(elId);
   el.style.display = '';
   el.onerror = function () { el.style.display = 'none'; };
-  el.src = '../assets/' + (nomeArquivo || nomePadrao);
+  // uma campanha migrada de antes dessa mudança pode ainda ter um link
+  // completo do Drive salvo nesse campo (o admin só troca pro nome do
+  // arquivo quando alguém reabre e resalva no seletor) — tratar como "não
+  // configurado" e cair no arquivo padrão em vez de montar um caminho
+  // quebrado tipo '../assets/https://drive.google.com/...'
+  var valido = nomeArquivo && nomeArquivo.indexOf('://') === -1;
+  el.src = '../assets/' + (valido ? nomeArquivo : nomePadrao);
 }
 
 function renderizarVencedor() {

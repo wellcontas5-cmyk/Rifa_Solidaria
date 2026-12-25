@@ -915,7 +915,7 @@ function abrirModalPix(numeroReferencia) {
     '</div>' +
     '<div class="erro-msg" id="erroModalPix"></div>' +
     '<div class="aviso">Até confirmarmos o pagamento, o número fica travado só pra você.</div>' +
-    '<div style="margin-top:16px; display:flex; gap:10px; justify-content:flex-end;">' +
+    '<div style="margin-top:16px; display:flex; gap:10px; justify-content:center;">' +
     '<button class="btn" style="background:var(--alerta); color:#3a2400;" id="btnFecharDepois">Enviar depois</button>' +
     '<button class="btn btn-primario" id="btnEnviarComprovante" disabled>Enviar comprovante</button>' +
     '</div>' +

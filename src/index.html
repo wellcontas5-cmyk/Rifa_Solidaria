@@ -251,7 +251,13 @@
      MESMA posição vertical, e é o texto (de tamanho variável) que se ajusta
      pra esquerda, nunca a bolinha (pedido em 2026-12-24). */
   .legenda-col-direita { align-items: flex-end; }
-  .legenda-col-direita > span { width: 100%; flex-direction: row-reverse; justify-content: flex-end; }
+  /* SEM flex-direction:row-reverse — o DOM já vem "nome, depois bolinha"
+     (ordem normal), então só falta empurrar o conjunto pro fim do eixo com
+     justify-content:flex-end. Com row-reverse, o "fim" do eixo vira a
+     ESQUERDA (o eixo principal é invertido todo), e a bolinha ia pro lado
+     errado — bug encontrado em 2026-12-24 comparando a posição real da
+     bolinha (sempre na borda ESQUERDA do span) com o que se esperava. */
+  .legenda-col-direita > span { width: 100%; justify-content: flex-end; }
   .bolinha { width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
   @media (max-width: 380px) {
     .legenda { flex-direction: column; }

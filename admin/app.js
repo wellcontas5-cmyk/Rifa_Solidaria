@@ -857,6 +857,9 @@ async function carregarPendentes() {
       '</div>' +
       '<div class="acoes">' +
       (temComprovante ? '<button class="btn btn-primario" onclick="confirmarPagamento(' + Number(res.numero) + ', this)">Confirmar</button>' : '') +
+      // só faz sentido preencher por conta do comprador enquanto ainda falta
+      // o comprovante — quem já enviou (temComprovante) não precisa disso
+      (!temComprovante ? '<button class="btn btn-secundario" title="Preencher nome/telefone/comprovante por conta do comprador" onclick="abrirFormularioComprovanteAdmin(' + Number(res.numero) + ')">✏️</button>' : '') +
       '<button class="btn btn-erro" onclick="cancelarReserva(' + Number(res.numero) + ', false, this)">Cancelar</button>' +
       '</div>' +
       '</div>'
@@ -905,6 +908,127 @@ async function reverterConfirmacao(numero, btn) {
     if (!r.ok) { await alertarApp(r.erro || 'Erro ao reverter.'); return; }
     carregarTudo();
   }, true);
+}
+
+// Preenche nome/telefone/comprovante por conta do comprador — pra quando a
+// pessoa manda o comprovante direto pro admin (WhatsApp, etc.) em vez de
+// terminar sozinha no site (dificuldade com o aparelho, por exemplo).
+// Chama rifaAdminPreencherComprovante, que NÃO exige o código de posse do
+// número (o adminToken já autentica). Depois disso o número vai pra
+// "Aguardando confirmação" igual qualquer outro — ainda precisa do botão
+// "Confirmar" de sempre. A pessoa não é avisada nesse fluxo (não tem como
+// notificar o aparelho dela a partir daqui) — é uma limitação aceita, não
+// um bug: o admin está completando manualmente o que ela já pagou.
+function abrirFormularioComprovanteAdmin(numero) {
+  return new Promise(function (resolve) {
+    var overlay = document.createElement('div');
+    overlay.style.cssText = 'position:fixed; inset:0; background:rgba(5,8,16,0.88); z-index:9999; display:flex; align-items:center; justify-content:center; padding:20px; overflow-y:auto;';
+    overlay.innerHTML =
+      '<div style="background:var(--card); border:1px solid var(--borda); border-radius:14px; padding:24px; max-width:420px; width:100%; margin:auto;">' +
+      '<h3 style="margin-top:0; color:var(--marca);">✏️ Preencher nº ' + numero + '</h3>' +
+      '<p style="margin:0 0 14px; color:#8a93a8; font-size:0.85rem;">Use quando a pessoa já mandou o comprovante direto pra você (WhatsApp, etc.) mas não conseguiu terminar sozinha no site. Ela NÃO será avisada por aqui — é só pra você registrar o que ela já pagou.</p>' +
+      '<label style="display:block; margin-bottom:4px; color:var(--texto); font-size:0.85rem;">Nome do comprador</label>' +
+      '<input type="text" id="formCompNome" placeholder="Nome completo" style="width:100%; padding:10px 12px; border-radius:8px; border:1px solid var(--borda); background:var(--card-2); color:var(--texto); font-family:inherit; font-size:inherit; box-sizing:border-box; margin-bottom:12px;">' +
+      '<label style="display:block; margin-bottom:4px; color:var(--texto); font-size:0.85rem;">Telefone (com DDD)</label>' +
+      '<input type="tel" id="formCompTelefone" placeholder="(00) 00000-0000" style="width:100%; padding:10px 12px; border-radius:8px; border:1px solid var(--borda); background:var(--card-2); color:var(--texto); font-family:inherit; font-size:inherit; box-sizing:border-box; margin-bottom:10px;">' +
+      '<label style="display:flex; align-items:center; gap:8px; margin-bottom:6px; color:var(--texto); font-size:0.85rem; cursor:pointer;">' +
+      '<input type="checkbox" id="formCompWhatsapp" checked style="width:auto; margin:0;"> Esse número é WhatsApp</label>' +
+      '<label style="display:flex; align-items:center; gap:8px; margin-bottom:14px; color:var(--texto); font-size:0.85rem; cursor:pointer;">' +
+      '<input type="checkbox" id="formCompNomePublico" style="width:auto; margin:0;"> Nome visível pra outras pessoas</label>' +
+      '<label style="display:block; margin-bottom:4px; color:var(--texto); font-size:0.85rem;">Comprovante (imagem ou PDF)</label>' +
+      '<input type="file" id="formCompArquivo" accept="image/*,application/pdf" style="width:100%; margin-bottom:6px;">' +
+      '<div id="formCompErro" style="color:#fca5a5; font-size:0.82rem; margin-bottom:6px; display:none;"></div>' +
+      '<div style="display:flex; gap:8px; margin-top:16px; justify-content:flex-end;">' +
+      '<button class="btn btn-secundario" id="formCompCancelar">Cancelar</button>' +
+      '<button class="btn btn-primario" id="formCompSalvar">Salvar</button>' +
+      '</div>' +
+      '</div>';
+    document.body.appendChild(overlay);
+
+    var arquivoBase64 = null, arquivoMime = '', arquivoNome = '';
+    document.getElementById('formCompTelefone').addEventListener('input', function (ev) {
+      ev.target.value = formatarTelefone(ev.target.value);
+    });
+    document.getElementById('formCompArquivo').addEventListener('change', function (ev) {
+      var erroEl = document.getElementById('formCompErro');
+      erroEl.style.display = 'none';
+      var arquivo = ev.target.files[0];
+      if (!arquivo) { arquivoBase64 = null; return; }
+      if (arquivo.type.indexOf('image/') !== 0 && arquivo.type !== 'application/pdf') {
+        ev.target.value = '';
+        arquivoBase64 = null;
+        erroEl.textContent = 'Esse arquivo não é imagem nem PDF.';
+        erroEl.style.display = 'block';
+        return;
+      }
+      // desabilita "Salvar" enquanto o arquivo ainda está sendo lido — sem
+      // isso, um clique rápido logo após escolher o arquivo (ou um arquivo
+      // grande) podia cair no "Anexe o comprovante antes de salvar" mesmo
+      // já tendo escolhido um, só porque a leitura ainda não tinha terminado
+      var btnSalvar = document.getElementById('formCompSalvar');
+      var textoSalvarOriginal = btnSalvar.textContent;
+      btnSalvar.disabled = true;
+      btnSalvar.textContent = 'Carregando arquivo…';
+      var leitor = new FileReader();
+      leitor.onload = function () {
+        arquivoBase64 = leitor.result.split(',')[1];
+        arquivoMime = arquivo.type || 'image/jpeg';
+        arquivoNome = arquivo.name;
+        btnSalvar.disabled = false;
+        btnSalvar.textContent = textoSalvarOriginal;
+      };
+      leitor.readAsDataURL(arquivo);
+    });
+
+    function finalizar(v) { overlay.remove(); resolve(v); }
+    document.getElementById('formCompCancelar').addEventListener('click', function () { finalizar(false); });
+    document.getElementById('formCompSalvar').addEventListener('click', async function () {
+      var erroEl = document.getElementById('formCompErro');
+      var nome = document.getElementById('formCompNome').value.trim();
+      var telefone = document.getElementById('formCompTelefone').value.replace(/\D/g, '');
+      if (!nome || !telefone) {
+        erroEl.textContent = 'Preencha nome e telefone.';
+        erroEl.style.display = 'block';
+        return;
+      }
+      if (!arquivoBase64) {
+        erroEl.textContent = 'Anexe o comprovante antes de salvar.';
+        erroEl.style.display = 'block';
+        return;
+      }
+      var btn = this;
+      var original = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = 'Salvando…';
+      try {
+        var r = await chamarGas({
+          acao: 'rifaAdminPreencherComprovante',
+          numero: numero,
+          nome: nome,
+          telefone: telefone,
+          ehWhatsapp: document.getElementById('formCompWhatsapp').checked,
+          nomePublico: document.getElementById('formCompNomePublico').checked,
+          arquivoBase64: arquivoBase64,
+          mimeType: arquivoMime,
+          nomeArquivo: arquivoNome
+        });
+        if (!r.ok) {
+          erroEl.textContent = r.erro || 'Erro ao salvar.';
+          erroEl.style.display = 'block';
+          btn.disabled = false;
+          btn.textContent = original;
+          return;
+        }
+        finalizar(true);
+        carregarTudo();
+      } catch (e) {
+        erroEl.textContent = 'Erro de conexão. Tente de novo.';
+        erroEl.style.display = 'block';
+        btn.disabled = false;
+        btn.textContent = original;
+      }
+    });
+  });
 }
 
 async function confirmarPagamento(numero, btn) {

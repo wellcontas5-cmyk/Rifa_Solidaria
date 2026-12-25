@@ -256,6 +256,15 @@ function formatarTelefone(v) {
   return '(' + d.slice(0, 2) + ') ' + d.slice(2, 7) + '-' + d.slice(7);
 }
 
+// Primeira letra de cada palavra maiúscula, resto minúsculo — "joão da
+// silva" -> "João Da Silva". Não mexe em acentos (toUpperCase/toLowerCase
+// já tratam "ã"/"é" certo em qualquer navegador moderno).
+function capitalizarNome(s) {
+  return s.toLowerCase().replace(/(^|\s)([^\s])/g, function (m, espaco, letra) {
+    return espaco + letra.toUpperCase();
+  });
+}
+
 function formatarMoeda(v) {
   return 'R$ ' + Number(v).toFixed(2).replace('.', ',');
 }
@@ -1151,7 +1160,14 @@ function abrirModalPix(numeroReferencia) {
     ev.target.value = formatarTelefone(ev.target.value);
     validarHabilitarEnvioPix();
   });
-  document.getElementById('campoNomePix').addEventListener('input', validarHabilitarEnvioPix);
+  document.getElementById('campoNomePix').addEventListener('input', function (ev) {
+    // mantém a posição do cursor — sem isso, toda digitação jogava o cursor
+    // pro final do campo, atrapalhando quem corrige uma letra no meio do nome
+    var cursor = ev.target.selectionStart;
+    ev.target.value = capitalizarNome(ev.target.value);
+    ev.target.setSelectionRange(cursor, cursor);
+    validarHabilitarEnvioPix();
+  });
 
   document.getElementById('btnCopiarPix').addEventListener('click', function () {
     navigator.clipboard.writeText(c.pix_chave || '').then(function () {

@@ -732,7 +732,7 @@ function abrirModalDados() {
     '<h3>Reservar número(s):</h3>' +
     '<p style="margin:-8px 0 14px; font-size:1.15rem;"><b>' + todosOsNumeros.join(', ') + '</b></p>' +
     (qtdPendente > 0
-      ? '<p>Total com esse(s) + o que já está reservado: <b>' + formatarMoeda(total) + '</b></p>'
+      ? '<p>Total com esse(s) + o que já está reservado:<br><b>' + formatarMoeda(total) + '</b></p>'
       : '<p>Total: <b>' + formatarMoeda(total) + '</b></p>') +
     '<div class="erro-msg" id="erroModal"></div>' +
     '<div class="aviso">Fica travado só pra você por ' + minutos + ' min — depois volta a ficar ' +

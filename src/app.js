@@ -1131,7 +1131,7 @@ function abrirModalPix(numeroReferencia) {
     '<label style="margin-top:18px; display:block; text-align:center;">Comprovante do pagamento</label>' +
     '<div class="upload-area" id="areaUpload">' +
     '<span id="textoUpload">📎 Anexar comprovante do Pix</span>' +
-    '<input type="file" id="inputArquivo" accept="image/*">' +
+    '<input type="file" id="inputArquivo" accept="image/*,application/pdf">' +
     '</div>' +
     '<div class="erro-msg" id="erroModalPix"></div>' +
     '<div class="aviso">Até confirmarmos o pagamento, o número fica travado só pra você.</div>' +
@@ -1197,12 +1197,14 @@ function abrirModalPix(numeroReferencia) {
     var arquivo = ev.target.files[0];
     if (!arquivo) return;
     // "accept" no input é só uma sugestão do navegador — a pessoa ainda
-    // consegue escolher "Todos os arquivos" e mandar vídeo, áudio, PDF etc.
-    // por engano. Bloqueia de verdade aqui, com aviso claro pra corrigir.
-    if (arquivo.type.indexOf('image/') !== 0) {
+    // consegue escolher "Todos os arquivos" e mandar vídeo, áudio etc. por
+    // engano. Bloqueia de verdade aqui, com aviso claro pra corrigir. PDF é
+    // aceito junto com imagem porque alguns apps de banco só oferecem salvar
+    // o comprovante como PDF, não como print/foto (pedido em 2026-12-25).
+    if (arquivo.type.indexOf('image/') !== 0 && arquivo.type !== 'application/pdf') {
       input.value = '';
       var erroUploadEl = document.getElementById('erroModalPix');
-      erroUploadEl.textContent = 'Esse arquivo não é uma imagem (' + (arquivo.type || 'tipo desconhecido') + '). Envie um print ou foto do comprovante.';
+      erroUploadEl.textContent = 'Esse arquivo não é uma imagem nem um PDF (' + (arquivo.type || 'tipo desconhecido') + '). Envie um print, foto ou PDF do comprovante.';
       erroUploadEl.style.display = 'block';
       return;
     }

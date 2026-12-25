@@ -123,6 +123,16 @@
     font-weight: 700;
     font-size: clamp(0.78rem, 2.8vw, 0.88rem);
   }
+  .selo-meta {
+    display: block;
+    width: fit-content;
+    max-width: 100%;
+    margin: 2px auto 0;
+    text-align: center;
+    color: #c7cedd;
+    font-weight: 600;
+    font-size: clamp(0.72rem, 2.6vw, 0.8rem);
+  }
   .historia {
     display: flex;
     gap: 16px;
@@ -594,6 +604,7 @@
       <p id="produtoDescricao"></p>
       <span class="selo-sorteio" id="seloSorteio">Sorteio: —</span>
       <span class="selo-arrecadado" id="seloArrecadado" style="display:none;"></span>
+      <span class="selo-meta" id="seloMeta" style="display:none;"></span>
     </div>
   </div>
 
@@ -753,6 +764,6 @@
 
 <!-- ?v= evita que o navegador fique servindo uma versão velha do app.js do
      cache — bump este número junto do admin/index.html quando mexer no JS. -->
-<script src="app.js?v=55"></script>
+<script src="app.js?v=56"></script>
 </body>
 </html>

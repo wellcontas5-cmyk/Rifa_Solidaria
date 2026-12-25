@@ -585,18 +585,27 @@ function renderizarSelo() {
   var c = estado.config || {};
   var selo = document.getElementById('seloSorteio');
   var seloArrecadado = document.getElementById('seloArrecadado');
+  var seloMeta = document.getElementById('seloMeta');
+  var valorNumero = Number(c.valor_numero) || 15;
+  var totalNumeros = estado.grade.length || Number(c.total_numeros) || 100;
   var vendidos = estado.grade.filter(function (n) { return n.status === 'vendido'; }).length;
   // só conta números JÁ CONFIRMADOS (vendido) — "aguardando_confirmacao"
   // ainda pode cair por falta de pagamento, então entraria aqui como
   // "arrecadado" sem ter entrado de verdade (pedido em 2026-12-25, logo
   // abaixo do selo de progresso do sorteio).
   if (vendidos > 0) {
-    var valorArrecadado = vendidos * (Number(c.valor_numero) || 15);
+    var valorArrecadado = vendidos * valorNumero;
     seloArrecadado.textContent = '💰 Já arrecadado: ' + formatarMoeda(valorArrecadado);
     seloArrecadado.style.display = 'block';
   } else {
     seloArrecadado.style.display = 'none';
   }
+  // meta = valor de TODOS os números da rifa vendidos (total atual de
+  // números × valor do número) — pedido em 2026-12-25, logo abaixo do já
+  // arrecadado, pra dar noção de quanto falta. Atualiza sozinha se o admin
+  // aumentar a quantidade de números (totalNumeros vem de estado.grade.length).
+  seloMeta.textContent = '🎯 Meta: ' + formatarMoeda(totalNumeros * valorNumero);
+  seloMeta.style.display = 'block';
   if (c.sorteio_data_hora) {
     var d = new Date(c.sorteio_data_hora);
     var dataFmt = isNaN(d.getTime()) ? c.sorteio_data_hora :
@@ -605,10 +614,9 @@ function renderizarSelo() {
     // em 2-3 linhas na pílula verde em tela estreita e ficava poluído
     selo.textContent = 'Sorteio: ' + dataFmt;
   } else {
-    var total = estado.grade.length || Number(c.total_numeros) || 100;
     var gatilho = Number(c.sorteio_percentual_gatilho) || 95;
-    var pct = Math.round((vendidos / total) * 100);
-    selo.textContent = 'Sorteio em ' + gatilho + '% das vendas — hoje: ' + pct + '% (' + vendidos + '/' + total + ')';
+    var pct = Math.round((vendidos / totalNumeros) * 100);
+    selo.textContent = 'Sorteio em ' + gatilho + '% das vendas — hoje: ' + pct + '% (' + vendidos + '/' + totalNumeros + ')';
   }
 }
 

@@ -153,6 +153,7 @@ async function carregarGrade() {
   limparMeusNumerosObsoletos();
   renderizarGrade();
   renderizarSelo();
+  renderizarResumoPendente();
 }
 
 function renderizarCabecalho() {
@@ -482,6 +483,26 @@ function renderizarBarra() {
   var valor = (estado.config && estado.config.valor_numero) || 15;
   document.getElementById('totalSelecionado').textContent = formatarMoeda(qtd * valor);
   barra.classList.toggle('visivel', qtd > 0);
+  renderizarResumoPendente();
+}
+
+// Mostra, logo abaixo do título da grade, o total que este navegador já vai
+// pagar somando reservas pendentes de qualquer lote anterior + o que está
+// selecionado agora (ainda não reservado) — pedido em 2026-12-24, porque o
+// primeiro clique isolado ("cliquei em 1 número e já reservei") mostrava só
+// o valor daquele clique, sem deixar claro que ele ia se somar ao que já
+// estava pendente. Esconde quando não há nada pendente nem selecionado.
+function renderizarResumoPendente() {
+  var el = document.getElementById('resumoPendente');
+  if (!el) return;
+  var valor = (estado.config && estado.config.valor_numero) || 15;
+  var qtdPendente = numerosPendentesDoNavegador().length;
+  var qtdTotal = qtdPendente + estado.selecionados.length;
+  if (qtdTotal === 0) { el.style.display = 'none'; return; }
+  el.style.display = 'block';
+  el.innerHTML = qtdTotal === 1
+    ? '1 número — <b>' + formatarMoeda(qtdTotal * valor) + '</b>'
+    : qtdTotal + ' números — <b>' + formatarMoeda(qtdTotal * valor) + '</b>';
 }
 
 document.getElementById('btnLimpar').addEventListener('click', function () {
@@ -501,8 +522,18 @@ function abrirModalDados() {
   estado.arquivoBase64 = null;
   var c = estado.config;
   var valor = (c && c.valor_numero) || 15;
-  var total = estado.selecionados.length * valor;
   var minutos = (c && c.tempo_reserva_minutos) || 30;
+
+  // Total aqui já soma o que este navegador tiver pendente de ANTES (outro
+  // lote, reservado minutos/horas atrás) com o que está sendo reservado
+  // agora — sem isso o primeiro card de confirmação mostrava só o valor da
+  // seleção atual (ex.: R$15 de 1 número novo), escondendo que o total real
+  // ia ficar maior por já existir reserva pendente (pedido em 2026-12-24,
+  // depois do card de pagamento somar certo mas este aqui, um passo antes,
+  // continuar mostrando só a seleção isolada).
+  var qtdPendente = numerosPendentesDoNavegador().length;
+  var qtdNovos = estado.selecionados.length;
+  var total = (qtdPendente + qtdNovos) * valor;
 
   // passo 1 não pede mais nome/telefone — só confirma a reserva. Isso existe
   // pra travar o número na hora mesmo que a pessoa esteja com pressa e não
@@ -511,7 +542,9 @@ function abrirModalDados() {
   // no mesmo número (que passa a aparecer verde pra ela, "Seu número")
   document.getElementById('modalConteudo').innerHTML =
     '<h3>Reservar número(s) ' + estado.selecionados.join(', ') + '</h3>' +
-    '<p>Total: <b>' + formatarMoeda(total) + '</b></p>' +
+    (qtdPendente > 0
+      ? '<p>Total com esse(s) + o que já está reservado: <b>' + formatarMoeda(total) + '</b></p>'
+      : '<p>Total: <b>' + formatarMoeda(total) + '</b></p>') +
     '<div class="erro-msg" id="erroModal"></div>' +
     '<div class="aviso">Fica travado só pra você por ' + minutos + ' min — depois volta a ficar ' +
     'livre se não enviar o comprovante. Pra preencher os dados, clique no número de novo (fica verde).</div>' +

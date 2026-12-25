@@ -440,6 +440,7 @@ async function executarCancelamentoReserva(numero, silencioso) {
   // sem clique) mesmo depois de já liberado de verdade no servidor — só
   // sumiria no próximo render (polling de 6s), parecendo travado.
   delete numerosCancelandoAgora[numero];
+  atualizarBotaoLimpar();
   await carregarGrade();
   renderizarBarra();
   if (!r.ok && !silencioso) {
@@ -455,14 +456,39 @@ async function executarCancelamentoReserva(numero, silencioso) {
 // evita cancelamento duplicado se a pessoa clicar várias vezes rápido no
 // mesmo número enquanto a chamada ao servidor ainda está em andamento
 var numerosCancelandoAgora = {};
+
+// Reflete em #btnLimpar o mesmo spinner/estado desabilitado sempre que
+// HOUVER algum cancelamento em andamento — seja ele disparado pelo próprio
+// botão Limpar, por um clique isolado num número verde (cancelarReservaDireto)
+// ou pelo card de Pix (cancelarVariosNumeros). Pedido em 2026-12-25: antes só
+// o clique no PRÓPRIO Limpar mostrava esse feedback nele mesmo — cancelar um
+// número isolado na grade deixava o botão Limpar parado, sem nenhum sinal de
+// que havia algo em andamento no mesmo "estilo" dos outros cancelamentos.
+function atualizarBotaoLimpar() {
+  var btn = document.getElementById('btnLimpar');
+  if (!btn) return;
+  var emAndamento = Object.keys(numerosCancelandoAgora).length > 0;
+  if (emAndamento) {
+    if (!btn.disabled) btn.dataset.textoOriginal = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner"></span> Limpando…';
+  } else if (btn.disabled) {
+    btn.disabled = false;
+    btn.innerHTML = btn.dataset.textoOriginal || 'Limpar';
+    delete btn.dataset.textoOriginal;
+  }
+}
+
 function cancelarReservaDireto(numero) {
   if (numerosCancelandoAgora[numero]) return;
   numerosCancelandoAgora[numero] = true;
   // feedback na hora do clique — sem esperar a ida e volta ao servidor
   // (cancelar + recarregar grade, ~1-2s) pra mostrar que o clique "pegou"
   renderizarGrade();
+  atualizarBotaoLimpar();
   executarCancelamentoReserva(numero).finally(function () {
     delete numerosCancelandoAgora[numero];
+    atualizarBotaoLimpar();
   });
 }
 
@@ -570,7 +596,6 @@ function renderizarResumoPendente() {
 // Spinner dentro do próprio botão enquanto cancela no servidor — pode levar
 // 1-2s por ter mais de um número pra cancelar.
 document.getElementById('btnLimpar').addEventListener('click', async function () {
-  var btn = this;
   estado.selecionados = [];
   var pendentes = numerosPendentesDoNavegador();
   if (pendentes.length === 0) {
@@ -578,28 +603,31 @@ document.getElementById('btnLimpar').addEventListener('click', async function ()
     renderizarBarra();
     return;
   }
-  var textoOriginal = btn.innerHTML;
-  btn.disabled = true;
-  btn.innerHTML = '<span class="spinner"></span> Limpando…';
   // spinner DENTRO de cada número também (não só no botão Limpar) — mesmo
   // feedback visual já usado no cancelamento individual e no cancelamento
   // em lote do card de Pix (pedido em 2026-12-25, pro usuário ver os
-  // números "em processo de liberação" na própria grade, não só o botão)
+  // números "em processo de liberação" na própria grade, não só o botão).
+  // O próprio botão Limpar usa `atualizarBotaoLimpar()` (não gerencia mais
+  // seu innerHTML/disabled na mão) — assim ele reflete certo mesmo se um
+  // cancelamento individual (clique num número verde) já estiver em
+  // andamento ao mesmo tempo, sem os dois fluxos pisarem um no outro.
   pendentes.forEach(function (numero) { numerosCancelandoAgora[numero] = true; });
   renderizarGrade();
   renderizarBarra();
+  atualizarBotaoLimpar();
   await Promise.all(pendentes.map(function (numero) {
     var codigo = (estado.meusNumeros[numero] && estado.meusNumeros[numero].codigo) || '';
     return chamarGas({ acao: 'rifaCancelarReservaPropria', numero: numero, codigo: codigo }).catch(function () { return { ok: false }; })
-      .finally(function () { delete numerosCancelandoAgora[numero]; });
+      .finally(function () {
+        delete numerosCancelandoAgora[numero];
+        atualizarBotaoLimpar();
+      });
   }));
   // limpa/atualiza o estado local com base no que a grade de verdade disser
   // depois — se algum cancelamento individual falhar (ex.: já não era mais
   // deste navegador), o número simplesmente continua aparecendo normalmente
   // na grade, sem travar o resto da limpeza.
   await carregarGrade();
-  btn.disabled = false;
-  btn.innerHTML = textoOriginal;
   renderizarBarra();
 });
 
@@ -962,6 +990,7 @@ async function cancelarVariosNumeros(numeros, btn) {
   // nenhum sinal de que algo estava acontecendo.
   numeros.forEach(function (n) { numerosCancelandoAgora[n] = true; });
   renderizarGrade();
+  atualizarBotaoLimpar();
   // silencioso=true: um alert só, consolidado, em vez de um por número que
   // falhar (3 cancelamentos em paralelo com 3 falhas viravam 3 popups em
   // sequência — achado na revisão de 2026-12-25)

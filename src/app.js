@@ -1064,9 +1064,6 @@ function abrirModalPix(numeroReferencia) {
     '<img id="imgQrPixPequeno" src="' + urlQrCodePix(c.pix_chave) + '" alt="QR Code da chave Pix">' +
     '<span>🔍 Toque pra expandir</span>' +
     '</div>' +
-    '<div style="text-align:center; font-size:0.72rem; color:#8a93a8; margin:0 0 6px;">' +
-    'Pode escanear com outro celular ou computador — não precisa ser neste aparelho.' +
-    '</div>' +
     '<button class="btn btn-primario" style="width:100%;" id="btnCopiarPix">📋 Clique para copiar chave Pix</button>' +
     '</div>' +
     '<label style="margin-top:18px; display:block; text-align:center;">Comprovante do pagamento</label>' +

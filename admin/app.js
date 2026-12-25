@@ -321,10 +321,13 @@ function marcarFotoSelecionada(gradeId, valor) {
   });
 }
 
+var manifestoFotosCarregado = null; // guardado pra preencherFormularioConfig poder escolher um padrão
+
 async function carregarManifestoFotos() {
   try {
     var r = await fetch('../assets/manifest_fotos.json');
     var manifesto = await r.json();
+    manifestoFotosCarregado = manifesto;
     montarGradeFotos('gradeFotosProduto', 'cfgProdutoFotoUrl', manifesto.produto);
     montarGradeFotos('gradeFotosSogro', 'cfgSogroFotoUrl', manifesto.sogro);
   } catch (e) {
@@ -341,6 +344,26 @@ function preencherFormularioConfig(cfg) {
       el.value = idCampo === 'cfgContatoWhatsapp' ? formatarTelefone(cfg[chave]) : cfg[chave];
     }
   });
+  // Campanha nova (ou recém-reiniciada) chega com os campos de foto em
+  // branco — sem uma foto marcada, a gravação do sorteio sai sem imagem
+  // nenhuma, e é fácil esquecer de escolher manualmente antes de gravar
+  // (pedido em 2026-12-24: "já deixa clicado, não precisa de eu clicar").
+  // Só entra um padrão quando o campo está REALMENTE vazio — se já tiver um
+  // arquivo salvo (campanha em andamento), a escolha do admin nunca é
+  // sobrescrita. O padrão escolhido já é salvo (como qualquer outra edição),
+  // não fica só na tela.
+  var produtoFotoEl = document.getElementById('cfgProdutoFotoUrl');
+  var sogroFotoEl = document.getElementById('cfgSogroFotoUrl');
+  var escolheuPadrao = false;
+  if (!produtoFotoEl.value && manifestoFotosCarregado && manifestoFotosCarregado.produto && manifestoFotosCarregado.produto.length) {
+    produtoFotoEl.value = manifestoFotosCarregado.produto[0].arquivo;
+    escolheuPadrao = true;
+  }
+  if (!sogroFotoEl.value && manifestoFotosCarregado && manifestoFotosCarregado.sogro && manifestoFotosCarregado.sogro.length) {
+    sogroFotoEl.value = manifestoFotosCarregado.sogro[0].arquivo;
+    escolheuPadrao = true;
+  }
+  if (escolheuPadrao) agendarSalvarConfigAutomatico();
   // sincroniza o destaque visual da grade de fotos com o valor que acabou de
   // ser carregado da Config (carregarManifestoFotos já rodou antes e marcou
   // com a grade ainda vazia) — se o valor salvo for um link antigo do Drive

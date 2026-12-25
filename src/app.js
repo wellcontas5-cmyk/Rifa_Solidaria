@@ -1308,10 +1308,30 @@ async function cancelarVariosNumeros(numeros, btn) {
 // habilita "Enviar comprovante" só com nome + telefone preenchidos + imagem
 // anexada — as 3 informações são obrigatórias porque o admin precisa
 // conseguir identificar quem pagou; sem elas não dá pra confirmar a venda
+//
+// "Enviar depois" faz o oposto: fica desabilitado quando tudo já está
+// pronto pra enviar (pedido em 2026-12-25). Não persiste o arquivo anexado
+// pra reabrir sozinho depois — se persistisse, um cenário real quebraria:
+// a pessoa anexa o comprovante de 1 número, clica "Enviar depois", depois
+// reabre a tela e seleciona MAIS números antes de voltar pro card de Pix —
+// o valor total muda, mas o comprovante (de um pagamento menor) ficaria
+// preso ali como se ainda valesse. Com tudo pronto, forçar o envio na hora
+// evita esse descompasso; só fica disponível adiar enquanto falta algo.
 function validarHabilitarEnvioPix() {
   var nome = document.getElementById('campoNomePix').value.trim();
   var telefone = document.getElementById('campoTelefonePix').value.replace(/\D/g, '');
-  document.getElementById('btnEnviarComprovante').disabled = !(nome && telefone && estado.arquivoBase64);
+  var pronto = !!(nome && telefone && estado.arquivoBase64);
+  document.getElementById('btnEnviarComprovante').disabled = !pronto;
+  var btnDepois = document.getElementById('btnFecharDepois');
+  if (btnDepois) {
+    // o botão tem cor de fundo inline (background:var(--alerta)) — inline
+    // sempre vence CSS, então ":disabled" no stylesheet não o esmaeceria;
+    // por isso o esmaecimento visual também é feito aqui via opacity/cursor
+    btnDepois.disabled = pronto;
+    btnDepois.style.opacity = pronto ? '0.45' : '1';
+    btnDepois.style.cursor = pronto ? 'not-allowed' : 'pointer';
+    btnDepois.title = pronto ? 'Já está tudo pronto — é só enviar o comprovante agora' : '';
+  }
 }
 
 async function enviarComprovante() {
@@ -1444,7 +1464,7 @@ function fecharModal() {
 // É o mesmo "fechar sem perder a reserva" que os botões "Cancelar" (passo 1)
 // e "Enviar depois" (passo 2) já fazem — só que disponível o tempo todo,
 // não só no rodapé do modal.
-document.getElementById('btnFecharModalX').addEventListener('click', function () {
+document.getElementById('btnFecharModalX').addEventListener('click', async function () {
   // Mesmo salvamento do "Enviar depois" (ver comentário lá) — o X precisa
   // persistir nome/telefone já digitados no passo 2, senão fechar por aqui
   // perde os dados do mesmo jeito que o bug de 2026-12-25 descrito acima.
@@ -1455,6 +1475,14 @@ document.getElementById('btnFecharModalX').addEventListener('click', function ()
     var nome = campoNome.value.trim();
     var telefone = document.getElementById('campoTelefonePix').value.replace(/\D/g, '');
     var ehWhatsapp = document.getElementById('campoEhWhatsappPix').checked;
+    // o X tem o mesmo efeito de "fechar sem enviar" que "Enviar depois" —
+    // sem essa checagem, dava pra contornar o bloqueio de lá (ver comentário
+    // de validarHabilitarEnvioPix) clicando aqui em vez do botão desabilitado
+    // (achado na revisão de 2026-12-25).
+    if (nome && telefone && estado.arquivoBase64) {
+      await alertarApp('Nome, telefone e comprovante já estão prontos — toque em "Enviar comprovante" pra concluir, em vez de fechar por aqui.');
+      return;
+    }
     estado.nomeComprador = nome;
     estado.telefoneComprador = telefone;
     estado.ehWhatsappComprador = ehWhatsapp;

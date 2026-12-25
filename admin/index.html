@@ -127,6 +127,23 @@
     <div id="avisoPublicar" style="margin-top:10px; font-size:0.85rem;"></div>
   </div>
 
+  <div class="card">
+    <h3>📣 Mensagem para os visitantes</h3>
+    <p style="color:#c7cedd; font-size:0.9rem; margin-top:0;">
+      Aparece num popup pra quem acessar a página pública enquanto estiver publicada
+      (ex.: "Bom dia, já arrecadamos R$ 500! Exames marcados pra semana que vem.").
+      Fica no ar até você remover ou escrever uma mensagem diferente — "Remover"
+      não desfaz nada, só esconde o popup.
+    </p>
+    <label>Mensagem</label>
+    <textarea id="campoMensagemAviso" rows="3" placeholder="Ex.: Bom dia, gente! Conseguimos arrecadar R$ 500 até agora..." style="width:100%; padding:10px 12px; border-radius:8px; border:1px solid var(--borda); background:var(--card-2); color:var(--texto); font-family:inherit; font-size:inherit; resize:vertical; box-sizing:border-box;"></textarea>
+    <div style="display:flex; gap:8px; margin-top:12px; flex-wrap:wrap;">
+      <button class="btn btn-primario" id="btnPublicarMensagemAviso">Publicar mensagem</button>
+      <button class="btn btn-erro" id="btnRemoverMensagemAviso">Remover</button>
+    </div>
+    <div id="avisoMensagemAviso" style="margin-top:10px; font-size:0.85rem;"></div>
+  </div>
+
   <div class="resumo-topo">
     <div class="stat"><b id="statVendidos">0</b>vendidos</div>
     <div class="stat"><b id="statPendentes">0</b>pendentes</div>
@@ -342,6 +359,6 @@
      do ar com texto/cor trocados porque o navegador tinha o JS velho). Bump
      este número toda vez que mexer em algo que o usuário precisa ver refletido
      na hora. -->
-<script src="app.js?v=19"></script>
+<script src="app.js?v=20"></script>
 </body>
 </html>

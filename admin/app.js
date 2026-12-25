@@ -305,6 +305,10 @@ document.getElementById('btnEntrar').addEventListener('click', async function ()
     estado.publicadoEm = cfg.publicado_em || '';
     await carregarManifestoFotos();
     preencherFormularioConfig(cfg);
+    // mensagem_aviso não passa pelo ciclo de rascunho/Publicar (ver
+    // rifaAdminDefinirMensagemAviso) — mostra o que estiver no ar agora,
+    // pra reabrir o painel não esconder que já existe uma mensagem publicada
+    document.getElementById('campoMensagemAviso').value = cfg.mensagem_aviso || '';
     atualizarStatusPublicacao();
     localStorage.setItem('rifa_admin_token', token);
     document.getElementById('telaLogin').style.display = 'none';
@@ -1357,6 +1361,56 @@ document.getElementById('btnLimparMensagemVencedor').addEventListener('click', a
       avisoEl.style.color = '#22c55e';
       avisoEl.textContent = 'Mensagem removida.';
       document.getElementById('campoMensagemVencedor').value = '';
+    }
+  });
+});
+
+// Mensagem avulsa pro topo da página pública — diferente da mensagem do
+// vencedor (vencedor_mensagem_extra), essa não depende de sorteio nenhum,
+// aparece como popup pra qualquer visitante enquanto estiver publicada.
+async function salvarMensagemAviso(btn) {
+  var avisoEl = document.getElementById('avisoMensagemAviso');
+  var mensagem = document.getElementById('campoMensagemAviso').value.trim();
+  if (!mensagem) {
+    avisoEl.style.color = '#fca5a5';
+    avisoEl.textContent = 'Escreva uma mensagem antes de publicar (pra remover, use o botão "Remover").';
+    return;
+  }
+  var original = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> Publicando…';
+  mostrarEsperaTela('Publicando mensagem…');
+  try {
+    var r = await chamarGas({ acao: 'rifaAdminDefinirMensagemAviso', mensagem: mensagem });
+    if (!r.ok) {
+      avisoEl.style.color = '#fca5a5';
+      avisoEl.textContent = r.erro || 'Erro ao publicar a mensagem.';
+    } else {
+      avisoEl.style.color = '#22c55e';
+      avisoEl.textContent = 'Mensagem publicada! Quem acessar o site já vai ver o popup.';
+    }
+  } catch (e) {
+    avisoEl.style.color = '#fca5a5';
+    avisoEl.textContent = 'Erro de conexão. Tente de novo.';
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = original;
+    esconderEsperaTela();
+  }
+}
+
+document.getElementById('btnPublicarMensagemAviso').addEventListener('click', function () { salvarMensagemAviso(this); });
+
+document.getElementById('btnRemoverMensagemAviso').addEventListener('click', async function () {
+  if (!await confirmarApp('Remover a mensagem publicada? O popup deixa de aparecer pra quem acessar o site.')) return;
+  var avisoEl = document.getElementById('avisoMensagemAviso');
+  await comSpinner(this, 'Removendo…', async function () {
+    var r = await chamarGas({ acao: 'rifaAdminDefinirMensagemAviso', mensagem: '' });
+    if (!r.ok) { avisoEl.style.color = '#fca5a5'; avisoEl.textContent = r.erro || 'Erro ao remover.'; }
+    else {
+      avisoEl.style.color = '#22c55e';
+      avisoEl.textContent = 'Mensagem removida — o popup não aparece mais.';
+      document.getElementById('campoMensagemAviso').value = '';
     }
   });
 });

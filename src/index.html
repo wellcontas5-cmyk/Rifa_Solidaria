@@ -220,6 +220,47 @@
     margin-top: 4px;
   }
 
+  /* Popup "número confirmado" — mesmo fundo/backdrop do overlay-vencedor
+     (reaproveitado via classe), card próprio em verde pra diferenciar do
+     dourado do vencedor do sorteio. */
+  .modal-parabens {
+    background: linear-gradient(160deg, #142a1e, #1a3826);
+    border: 2px solid #22c55e;
+    border-radius: 20px;
+    padding: 32px 26px;
+    max-width: 420px;
+    width: 100%;
+    text-align: center;
+  }
+  .modal-parabens .confete-grande {
+    font-size: 3.2rem;
+    display: block;
+    margin-bottom: 8px;
+    animation: saltarParabens 1.1s ease-in-out infinite;
+  }
+  @keyframes saltarParabens {
+    0%, 100% { transform: translateY(0) rotate(0deg); }
+    50% { transform: translateY(-6px) rotate(-6deg); }
+  }
+  .modal-parabens h2 {
+    margin: 0 0 6px;
+    font-size: 1.25rem;
+    color: #86efac;
+    font-weight: 800;
+  }
+  .modal-parabens .numeros-confirmados {
+    font-size: 2rem;
+    font-weight: 800;
+    color: #fff;
+    margin: 8px 0 14px;
+  }
+  .modal-parabens .texto-parabens {
+    color: #d6dbe8;
+    font-size: 0.95rem;
+    line-height: 1.55;
+    margin-bottom: 4px;
+  }
+
   .numero.vencedor {
     background: linear-gradient(135deg, #38bdf8, #0ea5e9) !important;
     color: #022c3f !important;
@@ -421,6 +462,27 @@
     margin-top: 8px;
     width: 100%;
   }
+  .qr-pix-miniatura {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    margin: 4px 0 2px;
+    cursor: pointer;
+  }
+  .qr-pix-miniatura img {
+    width: 110px;
+    height: 110px;
+    border-radius: 8px;
+    background: #fff;
+    padding: 6px;
+    border: 1px solid var(--borda);
+  }
+  .qr-pix-miniatura span {
+    font-size: 0.75rem;
+    color: var(--marca-clara);
+    font-weight: 700;
+  }
   .passo-titulo {
     font-weight: 700;
     color: var(--marca);
@@ -548,6 +610,7 @@
 
   <div class="card">
     <h2 style="text-align:center; margin:0 0 4px; font-size:clamp(1.2rem, 4.5vw, 1.5rem); color:var(--marca-clara);">🍀 Escolha o seu número da sorte!</h2>
+    <p style="text-align:center; margin:0 0 10px; font-size:0.92rem; color:#c7cedd;">❗ Pode ser 1 ou quantos números você quiser!</p>
     <!-- some quando não há nada pendente/selecionado neste navegador; soma
          reservas já feitas (de qualquer lote) + o que está selecionado agora,
          pra já mostrar o total combinado antes mesmo de clicar em "Continuar" -->
@@ -614,6 +677,50 @@
   </div>
 </div>
 
+<!-- Popup central "número confirmado" — aparece sozinho quando este
+     navegador detecta que um número seu passou pra vendido (pagamento
+     confirmado pelo admin). -->
+<div class="overlay-vencedor" id="overlayParabens">
+  <div class="modal-parabens">
+    <span class="confete-grande">🎉</span>
+    <h2>Parabéns!</h2>
+    <p class="texto-parabens" id="parabensTextoNumeros"></p>
+    <div class="numeros-confirmados" id="parabensNumeros"></div>
+    <p class="texto-parabens">Seu pagamento foi confirmado — agora é só torcer pro sorteio! Quer aumentar suas chances? Você pode escolher mais números a qualquer momento.</p>
+    <button class="btn btn-primario" id="btnEscolherMaisNumeros" style="width:100%; margin-top:12px;">Escolher mais números</button>
+    <button class="btn btn-secundario" id="btnFecharParabens" style="width:100%; margin-top:8px;">Fechar</button>
+  </div>
+</div>
+
+<!-- Popup de mensagem geral do admin (ex.: "Bom dia, já arrecadamos R$X!") —
+     aparece uma vez por mensagem publicada, pra qualquer visitante. -->
+<div class="overlay-vencedor" id="overlayAvisoGeral">
+  <div class="modal-vencedor" style="border-color:var(--marca-clara);">
+    <span class="trofeu-grande">📣</span>
+    <h2>Aviso</h2>
+    <p id="avisoGeralTexto" style="white-space:pre-wrap; color:#d6dbe8; font-size:0.95rem; line-height:1.55; margin:10px 0 0;"></p>
+    <button class="btn btn-primario" id="btnFecharAvisoGeral" style="width:100%; margin-top:14px;">Fechar</button>
+  </div>
+</div>
+
+<!-- QR Code do Pix em tela cheia — abre ao tocar na miniatura dentro do
+     modal de pagamento. Útil pra quem quer pagar pelo celular enquanto
+     mexe no card no PC (ou vice-versa): só aponta a câmera do outro
+     aparelho pra essa tela. -->
+<div class="overlay" id="overlayQrPix" style="z-index:300;">
+  <div class="modal-caixa" style="max-width:420px;">
+    <button type="button" id="btnFecharQrPix" class="btn-fechar-x" aria-label="Fechar">✕</button>
+    <div class="modal" style="text-align:center;">
+      <h3 style="margin-top:0;">Aponte a câmera pro QR Code</h3>
+      <p style="color:#a8b0c3; font-size:0.9rem; margin:0 0 14px;">
+        Pode escanear com o celular ou outro aparelho — útil se você preencheu
+        os dados aqui no computador e quer pagar pelo celular.
+      </p>
+      <img id="imgQrPixGrande" src="" alt="QR Code da chave Pix" style="width:100%; max-width:340px; border-radius:12px; background:#fff; padding:12px;">
+    </div>
+  </div>
+</div>
+
 <!-- Modal: vídeo do sorteio (embed do Google Drive) -->
 <div class="overlay" id="overlayVideoSorteio">
   <div class="modal" style="max-width:640px;">
@@ -639,6 +746,6 @@
 
 <!-- ?v= evita que o navegador fique servindo uma versão velha do app.js do
      cache — bump este número junto do admin/index.html quando mexer no JS. -->
-<script src="app.js?v=43"></script>
+<script src="app.js?v=46"></script>
 </body>
 </html>

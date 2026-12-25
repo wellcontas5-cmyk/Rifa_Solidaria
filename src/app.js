@@ -4,6 +4,8 @@
 var URL_GAS = 'https://script.google.com/macros/s/AKfycbx0sLqEbERBL50mq5ZfzXBqEUz5V0LS77Jw15xpdlR9njleZKaRRnioKxPT7P1LP53-1Q/exec';
 
 var CHAVE_MEUS_NUMEROS = 'rifa_meus_numeros';
+var CHAVE_ACOMPANHAMENTO = 'rifa_acompanhamento';
+var CHAVE_AVISO_GERAL_VISTO = 'rifa_aviso_geral_visto';
 
 var estado = {
   config: null,
@@ -20,7 +22,18 @@ var estado = {
   // popup de consulta (sem campo de upload). Guardado só neste navegador —
   // não autentica nada no servidor, é só pra decidir se reabre o card de
   // envio ou o popup de consulta.
-  meusNumeros: carregarMeusNumeros()
+  meusNumeros: carregarMeusNumeros(),
+  // último status visto por ESTE navegador pra cada número que já foi seu
+  // (diferente de meusNumeros: esse aqui sobrevive depois que o número sai
+  // de 'reservado', porque é exatamente a mudança reservado/aguardando →
+  // vendido que a gente precisa flagrar pra abrir o popup de parabéns — ver
+  // verificarConfirmacoes()). Fica só enquanto o número é "nosso"; some
+  // quando expira/cancela antes de confirmar, ou quando já foi comemorado.
+  acompanhamento: carregarAcompanhamento(),
+  // guarda em memória (não precisa persistir) pra avisar sobre pendência só
+  // uma vez por carregamento de página, não a cada poll de 6s — ver
+  // avisarPendenciaSeHouver()
+  avisoPendenciaMostrado: false
 };
 
 function carregarMeusNumeros() {
@@ -37,6 +50,20 @@ function salvarMeusNumeros() {
   } catch (e) { /* localStorage indisponível (modo privado etc.) — segue sem persistir */ }
 }
 
+function carregarAcompanhamento() {
+  try {
+    return JSON.parse(localStorage.getItem(CHAVE_ACOMPANHAMENTO) || '{}');
+  } catch (e) {
+    return {};
+  }
+}
+
+function salvarAcompanhamento() {
+  try {
+    localStorage.setItem(CHAVE_ACOMPANHAMENTO, JSON.stringify(estado.acompanhamento));
+  } catch (e) { /* localStorage indisponível (modo privado etc.) — segue sem persistir */ }
+}
+
 // `codigo` (opcional): o código de verificação devolvido por rifaReservar,
 // exigido por rifaCancelarReservaPropria — quando omitido (ex.: ao salvar
 // nome/telefone depois de enviar o comprovante), preserva o código já salvo
@@ -49,8 +76,13 @@ function registrarMeusNumeros(numeros, nome, telefone, ehWhatsapp, codigo, tsRes
       codigo: codigo !== undefined ? codigo : anterior.codigo,
       tsReserva: tsReserva !== undefined ? tsReserva : anterior.tsReserva
     };
+    // começa (ou mantém) o acompanhamento deste número pra flagrar quando
+    // ele virar 'vendido' mais tarde, mesmo depois de sair de meusNumeros —
+    // ver verificarConfirmacoes()
+    if (!estado.acompanhamento[n]) estado.acompanhamento[n] = 'reservado';
   });
   salvarMeusNumeros();
+  salvarAcompanhamento();
 }
 
 // tira da lista local os números que já saíram do estado "reservado" (foram
@@ -66,6 +98,93 @@ function limparMeusNumerosObsoletos() {
     }
   });
   if (mudou) salvarMeusNumeros();
+}
+
+// Compara o status atual de cada número que já foi nosso (estado.acompanhamento)
+// com o último visto — quando um vira 'vendido' sem ter sido antes, é porque
+// o admin acabou de confirmar o pagamento, e esse navegador precisa saber
+// (ele pode nem estar mais com a reserva em meusNumeros a essa altura, já
+// que limparMeusNumerosObsoletos tira de lá assim que o status deixa de ser
+// 'reservado' — por isso o acompanhamento é uma lista separada e mais
+// duradoura). Roda a cada carregarGrade() (carga inicial + poll de 6s), então
+// o popup aparece tanto reabrindo a página quanto com a aba já aberta na hora
+// em que o admin confirma. Vários números confirmados juntos (mesma compra)
+// viram um popup só, não um por número.
+function verificarConfirmacoes() {
+  var confirmadosAgora = [];
+  var mudou = false;
+  Object.keys(estado.acompanhamento).forEach(function (numStr) {
+    var numero = Number(numStr);
+    var statusAnterior = estado.acompanhamento[numStr];
+    var item = estado.grade.find(function (g) { return g.numero === numero; });
+    var statusAtual = item ? item.status : null;
+    if (statusAtual === 'vendido') {
+      if (statusAnterior !== 'vendido') {
+        confirmadosAgora.push(numero);
+        mudou = true;
+      }
+      estado.acompanhamento[numStr] = 'vendido';
+    } else if (statusAtual === 'reservado' || statusAtual === 'aguardando_confirmacao') {
+      if (statusAnterior !== statusAtual) {
+        estado.acompanhamento[numStr] = statusAtual;
+        mudou = true;
+      }
+    } else {
+      // número expirou/foi cancelado antes de confirmar, ou sumiu da grade —
+      // não tem mais nada pra acompanhar nele
+      delete estado.acompanhamento[numStr];
+      mudou = true;
+    }
+  });
+  if (mudou) salvarAcompanhamento();
+  if (confirmadosAgora.length > 0) mostrarPopupParabens(confirmadosAgora);
+}
+
+function mostrarPopupParabens(numeros) {
+  numeros.sort(function (a, b) { return a - b; });
+  document.getElementById('parabensTextoNumeros').textContent =
+    numeros.length === 1 ? 'Seu número confirmado:' : 'Seus números confirmados:';
+  document.getElementById('parabensNumeros').textContent = numeros.join(', ');
+  document.getElementById('overlayParabens').classList.add('visivel');
+}
+
+document.getElementById('btnFecharParabens').addEventListener('click', function () {
+  document.getElementById('overlayParabens').classList.remove('visivel');
+});
+document.getElementById('btnEscolherMaisNumeros').addEventListener('click', function () {
+  document.getElementById('overlayParabens').classList.remove('visivel');
+  var grade = document.getElementById('grade');
+  if (grade) grade.scrollIntoView({ behavior: 'smooth', block: 'center' });
+});
+
+// Avisa, só uma vez por carregamento de página (não a cada poll de 6s), que
+// este navegador tem número(s) reservado(s) sem comprovante enviado ainda —
+// pra quem clicou e saiu no meio do caminho (ou reservou "pra preencher
+// depois" e esqueceu) lembrar de voltar e terminar. Reaproveita o modal
+// genérico (#overlayModal) — o botão "Continuar agora" fecha este aviso e
+// abre o card de pagamento de verdade, igual ao botão "Continuar" da barra
+// flutuante.
+function avisarPendenciaSeHouver() {
+  if (estado.avisoPendenciaMostrado) return;
+  var pendentes = numerosPendentesDoNavegador();
+  if (pendentes.length === 0) return;
+  estado.avisoPendenciaMostrado = true;
+  var lista = pendentes.join(', ');
+  document.getElementById('modalConteudo').innerHTML =
+    '<h3>Você tem número(s) pendente(s)</h3>' +
+    '<p style="font-size:1.1rem;"><b>' + lista + '</b></p>' +
+    '<p style="color:#c7cedd;">Ainda falta enviar o comprovante do Pix pra garantir ' +
+    (pendentes.length === 1 ? 'esse número' : 'esses números') + '. Deseja continuar agora?</p>' +
+    '<div style="margin-top:16px; display:flex; flex-wrap:wrap; gap:10px; justify-content:flex-end;">' +
+    '<button class="btn btn-secundario" id="btnPendenciaDepois">Depois</button>' +
+    '<button class="btn btn-primario" id="btnPendenciaContinuar">Continuar agora</button>' +
+    '</div>';
+  document.getElementById('btnPendenciaDepois').addEventListener('click', fecharModal);
+  document.getElementById('btnPendenciaContinuar').addEventListener('click', function () {
+    fecharModal();
+    retomarEnvioComprovante(pendentes[0]);
+  });
+  abrirOverlay();
 }
 
 async function chamarGas(payload) {
@@ -141,6 +260,15 @@ function formatarMoeda(v) {
   return 'R$ ' + Number(v).toFixed(2).replace('.', ',');
 }
 
+// QR Code gerado via API pública (api.qrserver.com) — sem lib própria no
+// bundle. A chave Pix já é exibida em texto puro e copiável nesta mesma
+// tela, então gerar o QR num serviço externo não expõe nada que a página
+// já não mostrasse. encodeURIComponent protege contra chave com caracteres
+// especiais (e-mail, telefone) quebrando a URL.
+function urlQrCodePix(chave) {
+  return 'https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=' + encodeURIComponent(chave || '');
+}
+
 // ───────────────────────────
 // CARREGAMENTO
 // ───────────────────────────
@@ -178,13 +306,38 @@ async function carregarConfig() {
     rodapePub.textContent = dataHora ? 'Publicado em ' + dataHora : '';
   }
   renderizarCabecalho();
+  verificarAvisoGeral();
 }
+
+// Mensagem avulsa que o admin publica pro topo da página (ver
+// rifaAdminDefinirMensagemAviso) — mostra em popup uma vez por TEXTO distinto:
+// se a pessoa já fechou esse exato aviso antes (mesmo navegador, guardado em
+// localStorage), não mostra de novo nos próximos carregarConfig() (chamado a
+// cada 20s de poll); mas se o admin trocar o texto (nova "atualização"), ou
+// remover e publicar outro depois, o aviso volta a aparecer, por ser
+// diferente do último que a pessoa já viu.
+function verificarAvisoGeral() {
+  var mensagem = ((estado.config && estado.config.mensagem_aviso) || '').trim();
+  if (!mensagem) return;
+  var visto;
+  try { visto = localStorage.getItem(CHAVE_AVISO_GERAL_VISTO); } catch (e) { visto = null; }
+  if (visto === mensagem) return;
+  document.getElementById('avisoGeralTexto').textContent = mensagem;
+  document.getElementById('overlayAvisoGeral').classList.add('visivel');
+}
+
+document.getElementById('btnFecharAvisoGeral').addEventListener('click', function () {
+  document.getElementById('overlayAvisoGeral').classList.remove('visivel');
+  var mensagem = ((estado.config && estado.config.mensagem_aviso) || '').trim();
+  try { localStorage.setItem(CHAVE_AVISO_GERAL_VISTO, mensagem); } catch (e) { /* localStorage indisponível */ }
+});
 
 async function carregarGrade() {
   var r = await chamarGas({ acao: 'rifaGetGrade' });
   if (!r.ok) return;
   estado.grade = r.grade;
   limparMeusNumerosObsoletos();
+  verificarConfirmacoes();
   renderizarGrade();
   renderizarSelo();
   // renderizarBarra() já chama renderizarResumoPendente() por dentro — e
@@ -907,11 +1060,18 @@ function abrirModalPix(numeroReferencia) {
     '<p>Pague <b>' + formatarMoeda(valor) + '</b> via Pix e envie o comprovante abaixo:</p>' +
     '<div class="pix-box">' +
     '<div style="text-align:center;"><b>Titular:</b> ' + escaparHtml(c.pix_nome) + '</div>' +
+    '<div class="qr-pix-miniatura" id="qrPixMiniatura">' +
+    '<img id="imgQrPixPequeno" src="' + urlQrCodePix(c.pix_chave) + '" alt="QR Code da chave Pix">' +
+    '<span>🔍 Toque pra expandir</span>' +
+    '</div>' +
+    '<div style="text-align:center; font-size:0.72rem; color:#8a93a8; margin:0 0 6px;">' +
+    'Pode escanear com outro celular ou computador — não precisa ser neste aparelho.' +
+    '</div>' +
     '<button class="btn btn-primario" style="width:100%;" id="btnCopiarPix">📋 Clique para copiar chave Pix</button>' +
     '</div>' +
     '<label style="margin-top:18px; display:block; text-align:center;">Comprovante do pagamento</label>' +
     '<div class="upload-area" id="areaUpload">' +
-    '<span id="textoUpload">📎 Clique aqui para anexar<br>o comprovante do Pix</span>' +
+    '<span id="textoUpload">📎 Anexar comprovante do Pix</span>' +
     '<input type="file" id="inputArquivo" accept="image/*">' +
     '</div>' +
     '<div class="erro-msg" id="erroModalPix"></div>' +
@@ -957,6 +1117,11 @@ function abrirModalPix(numeroReferencia) {
       document.getElementById('btnCopiarPix').textContent = 'Copiado! ✅';
       setTimeout(function () { document.getElementById('btnCopiarPix').textContent = '📋 Clique para copiar chave Pix'; }, 2000);
     });
+  });
+
+  document.getElementById('qrPixMiniatura').addEventListener('click', function () {
+    document.getElementById('imgQrPixGrande').src = urlQrCodePix(c.pix_chave);
+    document.getElementById('overlayQrPix').classList.add('visivel');
   });
 
   var areaUpload = document.getElementById('areaUpload');
@@ -1202,6 +1367,10 @@ document.getElementById('btnFecharModalX').addEventListener('click', function ()
   carregarGrade();
 });
 
+document.getElementById('btnFecharQrPix').addEventListener('click', function () {
+  document.getElementById('overlayQrPix').classList.remove('visivel');
+});
+
 // Lightbox — toca na foto do produto ou da pessoa ajudada e ela abre em tela
 // cheia. Só abre se a foto carregou de verdade (display !== 'none' — ver
 // carregarFotoLocal, que esconde a tag quando nem o fallback local carrega).
@@ -1242,6 +1411,9 @@ document.getElementById('btnFecharLightbox').addEventListener('click', fecharLig
     if (!estado.config || (estado.config.publicado !== true && estado.config.publicado !== 'true')) return;
     await carregarGrade();
     renderizarBarra();
+    // só na carga inicial da página, nunca a cada poll de 6s — e nunca se a
+    // rifa já encerrou (não dá mais pra pagar nada)
+    if (!rifaEncerrada()) avisarPendenciaSeHouver();
   } catch (e) {
     // sem internet (ou instável) bem no carregamento inicial — os pollings
     // armados no finally abaixo tentam de novo sozinhos, sem travar a página

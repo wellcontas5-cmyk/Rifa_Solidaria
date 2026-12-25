@@ -1138,7 +1138,7 @@ function abrirModalSucesso() {
     '<div class="check">🎉</div>' +
     '<h3>Comprovante enviado!</h3>' +
     '<p>Assim que confirmarmos o pagamento, o(s) número(s) <b>' + estado.numerosReservados.join(', ') + '</b> ' +
-    'ficam definitivamente seus. Boa sorte! 🍀</p>' +
+    'ficam definitivamente seus.<br>Boa&nbsp;sorte!&nbsp;🍀</p>' +
     '<button class="btn btn-primario" id="btnFecharSucesso" style="width:100%; margin-top:10px;">Fechar</button>' +
     '</div>';
   document.getElementById('btnFecharSucesso').addEventListener('click', function () {

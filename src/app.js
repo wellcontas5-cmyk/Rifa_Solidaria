@@ -908,7 +908,7 @@ function abrirModalPix(numeroReferencia) {
     '<div style="text-align:center;"><b>Titular:</b> ' + escaparHtml(c.pix_nome) + '</div>' +
     '<button class="btn btn-secundario" id="btnCopiarPix">Copiar chave Pix</button>' +
     '</div>' +
-    '<label style="margin-top:18px; display:block;">Comprovante do pagamento</label>' +
+    '<label style="margin-top:18px; display:block; text-align:center;">Comprovante do pagamento</label>' +
     '<div class="upload-area" id="areaUpload">' +
     '<span id="textoUpload">Toque para anexar o print/foto do comprovante</span>' +
     '<input type="file" id="inputArquivo" accept="image/*">' +

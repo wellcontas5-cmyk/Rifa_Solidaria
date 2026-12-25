@@ -1071,15 +1071,15 @@ function abrirModalPix(numeroReferencia) {
     '<h3>Número(s) reservado(s):</h3>' +
     '<p style="margin:-8px 0 14px; font-size:1.15rem;"><b>' + estado.numerosReservados.join(', ') + '</b></p>' +
     (tsReserva ? '<p id="infoReservaTimer" style="color:#c7cedd; font-size:0.9rem; margin:-8px 0 14px;"></p>' : '') +
-    // Passo a passo visível por padrão (não escondido atrás do ícone) — o
-    // medo real do usuário é sair pra pagar no banco e "se embananar" sem
-    // saber que precisa voltar NESTA MESMA tela pra anexar o comprovante.
-    // O ⓘ só recolhe/expande pra quem já sabe e quer a tela mais enxuta.
+    // Passo a passo recolhido por padrão (pedido em 2026-12-25 — a versão
+    // anterior vinha sempre aberta e deixava a tela mais longa do que
+    // precisava pra quem já sabe o fluxo); quem quiser relembrar só toca
+    // no ⓘ pra expandir.
     '<div style="margin-bottom:14px;">' +
     '<button type="button" id="btnTogglePassoAPasso" style="background:none; border:1px solid #475569; color:#c7cedd; border-radius:8px; padding:6px 12px; font-size:0.85rem; cursor:pointer; display:flex; align-items:center; gap:6px; width:100%; justify-content:space-between;">' +
-    '<span style="flex:1; text-align:center;">ⓘ Como funciona esse passo</span><span id="setaPassoAPasso">▲</span>' +
+    '<span style="flex:1; text-align:center;">ⓘ Como funciona esse passo</span><span id="setaPassoAPasso">▼</span>' +
     '</button>' +
-    '<div id="infoPassoAPasso" style="margin-top:8px; background:#1a2232; border:1px solid #334155; border-radius:10px; padding:12px 14px; font-size:0.85rem; line-height:1.6; color:#c7cedd;">' +
+    '<div id="infoPassoAPasso" style="display:none; margin-top:8px; background:#1a2232; border:1px solid #334155; border-radius:10px; padding:12px 14px; font-size:0.85rem; line-height:1.6; color:#c7cedd;">' +
     '<ol style="margin:0; padding-left:18px;">' +
     '<li>Copie a chave Pix aqui embaixo.</li>' +
     '<li>Saia desta tela e abra o app do seu banco pra pagar.</li>' +

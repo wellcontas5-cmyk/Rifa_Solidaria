@@ -875,7 +875,7 @@ async function carregarPendentes() {
       (temComprovante ? '<button class="btn btn-primario" onclick="confirmarPagamento(' + Number(res.numero) + ', this)">Confirmar</button>' : '') +
       // só faz sentido preencher por conta do comprador enquanto ainda falta
       // o comprovante — quem já enviou (temComprovante) não precisa disso
-      (!temComprovante ? '<button class="btn btn-secundario" title="Preencher nome/telefone/comprovante por conta do comprador" onclick="abrirFormularioComprovanteAdmin([' + Number(res.numero) + '])">✏️</button>' : '') +
+      (!temComprovante ? '<button class="btn btn-secundario" title="Preencher nome/telefone/comprovante por conta do comprador" onclick="abrirFormularioComprovanteAdminDesteBotao(' + Number(res.numero) + ')">✏️</button>' : '') +
       '<button class="btn btn-erro" onclick="cancelarReserva(' + Number(res.numero) + ', false, this)">Cancelar</button>' +
       '</div>' +
       '</div>'
@@ -950,6 +950,17 @@ async function reverterConfirmacao(numero, btn) {
 // "Confirmar" de sempre. A pessoa não é avisada nesse fluxo (não tem como
 // notificar o aparelho dela a partir daqui) — é uma limitação aceita, não
 // um bug: o admin está completando manualmente o que ela já pagou.
+// Chamado pelo ✏️ de uma linha específica — se o admin já tinha marcado
+// outras checkboxes de lote antes de clicar no lápis de uma delas, respeita
+// a seleção (junta o número clicado com os já marcados) em vez de abrir só
+// com o número daquela linha e perder a marcação visual dos outros.
+function abrirFormularioComprovanteAdminDesteBotao(numero) {
+  var marcados = Array.prototype.slice.call(document.querySelectorAll('.chk-pendente-lote:checked'))
+    .map(function (c) { return Number(c.value); });
+  var numeros = marcados.indexOf(numero) === -1 ? marcados.concat([numero]) : marcados;
+  return abrirFormularioComprovanteAdmin(numeros);
+}
+
 function abrirFormularioComprovanteAdmin(numeros) {
   var listaNumeros = numeros.join(', ');
   var tituloNumeros = numeros.length === 1 ? 'nº ' + numeros[0] : 'nºs ' + listaNumeros;

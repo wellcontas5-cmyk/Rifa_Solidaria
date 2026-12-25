@@ -879,7 +879,7 @@ function abrirModalPix(numeroReferencia) {
     // O ⓘ só recolhe/expande pra quem já sabe e quer a tela mais enxuta.
     '<div style="margin-bottom:14px;">' +
     '<button type="button" id="btnTogglePassoAPasso" style="background:none; border:1px solid #475569; color:#c7cedd; border-radius:8px; padding:6px 12px; font-size:0.85rem; cursor:pointer; display:flex; align-items:center; gap:6px; width:100%; justify-content:space-between;">' +
-    '<span>ⓘ Como funciona esse passo</span><span id="setaPassoAPasso">▲</span>' +
+    '<span style="flex:1; text-align:center;">ⓘ Como funciona esse passo</span><span id="setaPassoAPasso">▲</span>' +
     '</button>' +
     '<div id="infoPassoAPasso" style="margin-top:8px; background:#1a2232; border:1px solid #334155; border-radius:10px; padding:12px 14px; font-size:0.85rem; line-height:1.6; color:#c7cedd;">' +
     '<ol style="margin:0; padding-left:18px;">' +

@@ -612,6 +612,24 @@ function abrirModalPix(numeroReferencia) {
   document.getElementById('modalConteudo').innerHTML =
     '<h3>Número(s) ' + estado.numerosReservados.join(', ') + ' reservado(s) ✅</h3>' +
     (tsReserva ? '<p id="infoReservaTimer" style="color:#c7cedd; font-size:0.9rem; margin:-8px 0 14px;"></p>' : '') +
+    // Passo a passo visível por padrão (não escondido atrás do ícone) — o
+    // medo real do usuário é sair pra pagar no banco e "se embananar" sem
+    // saber que precisa voltar NESTA MESMA tela pra anexar o comprovante.
+    // O ⓘ só recolhe/expande pra quem já sabe e quer a tela mais enxuta.
+    '<div style="margin-bottom:14px;">' +
+    '<button type="button" id="btnTogglePassoAPasso" style="background:none; border:1px solid #475569; color:#c7cedd; border-radius:8px; padding:6px 12px; font-size:0.85rem; cursor:pointer; display:flex; align-items:center; gap:6px; width:100%; justify-content:space-between;">' +
+    '<span>ⓘ Como funciona esse passo</span><span id="setaPassoAPasso">▲</span>' +
+    '</button>' +
+    '<div id="infoPassoAPasso" style="margin-top:8px; background:#1a2232; border:1px solid #334155; border-radius:10px; padding:12px 14px; font-size:0.85rem; line-height:1.6; color:#c7cedd;">' +
+    '<ol style="margin:0; padding-left:18px;">' +
+    '<li>Copie a chave Pix aqui embaixo.</li>' +
+    '<li>Saia desta tela e abra o app do seu banco pra pagar.</li>' +
+    '<li>Pague o valor exato, usando a chave que você copiou.</li>' +
+    '<li>Salve o comprovante (print da tela ou o PDF do banco).</li>' +
+    '<li><b>Volte aqui</b> — ou toque de novo no seu número, que fica verde — e anexe o comprovante no campo abaixo.</li>' +
+    '</ol>' +
+    '</div>' +
+    '</div>' +
     '<label>Seu nome <span style="color:#f87171;">*</span></label>' +
     '<input type="text" id="campoNomePix" placeholder="Nome completo" value="' + escaparAtributo(estado.nomeComprador) + '">' +
     '<label>Telefone de contato (com DDD) <span style="color:#f87171;">*</span></label>' +
@@ -649,6 +667,14 @@ function abrirModalPix(numeroReferencia) {
     : '');
 
   if (tsReserva) iniciarContadorReserva(tsReserva + minutosPrazo * 60 * 1000, 'infoReservaTimer', tsReserva);
+
+  document.getElementById('btnTogglePassoAPasso').addEventListener('click', function () {
+    var bloco = document.getElementById('infoPassoAPasso');
+    var seta = document.getElementById('setaPassoAPasso');
+    var aberto = bloco.style.display !== 'none';
+    bloco.style.display = aberto ? 'none' : 'block';
+    seta.textContent = aberto ? '▼' : '▲';
+  });
 
   document.getElementById('campoTelefonePix').addEventListener('input', function (ev) {
     ev.target.value = formatarTelefone(ev.target.value);

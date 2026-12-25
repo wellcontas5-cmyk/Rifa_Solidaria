@@ -135,14 +135,19 @@
   </div>
 
   <div class="card">
-    <h3>Adicionar mais números</h3>
+    <h3>Adicionar ou remover números</h3>
     <p style="color:#c7cedd; font-size:0.9rem; margin-top:0;">
-      Cria um novo bloco de números em sequência (ex.: se já tem 100, adicionar 50
-      cria 101 a 150). A página pública atualiza sozinha em poucos segundos.
+      "Adicionar" cria um novo bloco em sequência (ex.: se já tem 100, adicionar 50
+      cria 101 a 150). "Remover" tira os últimos números (os de maior numeração) —
+      só funciona se nenhum deles já tiver reserva, comprovante ou venda. A página
+      pública atualiza sozinha em poucos segundos.
     </p>
-    <label>Quantidade de números a adicionar</label>
+    <label>Quantidade</label>
     <input type="text" id="campoQuantidadeBloco" placeholder="Ex.: 100" style="max-width:160px;">
-    <button class="btn btn-primario" id="btnAdicionarBloco" style="margin-top:12px;">Adicionar bloco</button>
+    <div style="display:flex; gap:8px; margin-top:12px; flex-wrap:wrap;">
+      <button class="btn btn-primario" id="btnAdicionarBloco">Adicionar bloco</button>
+      <button class="btn btn-erro" id="btnRemoverBloco">Remover bloco</button>
+    </div>
     <div id="avisoBloco" style="margin-top:10px; font-size:0.85rem;"></div>
   </div>
 
@@ -161,46 +166,20 @@
   </div>
 
   <div class="card">
-    <h3>🎲 Gerar sorteio (gravado no navegador)</h3>
+    <h3>🎲 Gerar sorteio (gravado numa janela separada)</h3>
     <p style="color:#c7cedd; font-size:0.9rem; margin-top:0;">
-      Sorteia só entre números <b>confirmados/pagos</b>, grava a tela e já sobe
-      o vídeo pro Drive. Só em computador (Chrome/Edge) — celular não grava a
-      própria tela.
+      Sorteia só entre números <b>confirmados/pagos</b>. Abre uma janela só
+      com o sorteio (sem as listas de números desta página no fundo), você
+      grava ela, e o resultado volta pra cá sozinho. Só em computador
+      (Chrome/Edge) — celular não grava a própria tela.
     </p>
     <div style="display:flex; gap:8px; margin-bottom:10px;">
       <button class="btn btn-secundario" id="btnCarregarElegiveis">Carregar números elegíveis</button>
     </div>
     <div id="infoElegiveis" style="color:#c7cedd; font-size:0.9rem; margin-bottom:10px;"></div>
 
-    <div id="painelSorteioAnimado" style="display:none;">
-      <div id="numeroSorteioAnimado" style="font-size:2.6rem; font-weight:800; text-align:center; margin:16px 0; color:#f59e0b;">—</div>
-      <div id="resultadoSorteioAnimado" style="text-align:center; font-size:1.1rem; display:none; margin-bottom:14px; color:#22c55e; font-weight:700;"></div>
-    </div>
-
-    <!-- Aviso lido em voz alta/na tela ANTES do sorteio, já durante a gravação —
-         explica a regra (só número vendido participa) e o que acontece se der
-         erro (sorteio cancelado, pode refazer). Some sozinho em 5s e dispara o
-         sorteio na sequência. -->
-    <div id="overlayAvisoSorteio" style="display:none; position:fixed; inset:0; background:rgba(5,8,16,0.88); z-index:9999; align-items:center; justify-content:center; padding:20px;">
-      <div style="background:var(--card); border:1px solid var(--borda); border-radius:14px; padding:28px; max-width:520px; text-align:center;">
-        <div style="font-size:2.2rem;">⚠️</div>
-        <h2 style="margin:10px 0;">Antes de começar</h2>
-        <p style="font-size:1.05rem; line-height:1.6; color:var(--texto);">
-          O sorteio considera <b>apenas os números já vendidos e confirmados</b>.
-          Números não vendidos não participam.
-        </p>
-        <p style="font-size:1.05rem; line-height:1.6; color:var(--texto);">
-          Se der algum problema durante a gravação — erro de página, queda de
-          internet, qualquer coisa assim — <b>o sorteio é cancelado
-          automaticamente</b> e pode ser refeito do zero sem nenhum problema.
-        </p>
-        <div id="contagemAvisoSorteio" style="font-size:1.3rem; font-weight:700; color:var(--alerta); margin-top:16px;">Começando em 5…</div>
-      </div>
-    </div>
-
     <div style="display:flex; gap:8px; margin-bottom:10px;">
-      <button class="btn btn-primario" id="btnGravarSortear" disabled>Gravar e sortear</button>
-      <button class="btn btn-secundario" id="btnPararGravacao" style="display:none;">Parar gravação</button>
+      <button class="btn btn-primario" id="btnGravarSortear" disabled>Abrir janela de sorteio</button>
     </div>
 
     <div id="previaVideoSorteio" style="display:none;">
@@ -363,6 +342,6 @@
      do ar com texto/cor trocados porque o navegador tinha o JS velho). Bump
      este número toda vez que mexer em algo que o usuário precisa ver refletido
      na hora. -->
-<script src="app.js?v=4"></script>
+<script src="app.js?v=6"></script>
 </body>
 </html>

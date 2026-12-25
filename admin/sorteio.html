@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sorteio — Rifa Solidária</title>
+<style>
+  :root {
+    --bg: #0f1420; --card: #1a2232; --card-2: #222c40;
+    --texto: #f4f6fb; --marca: #22c55e; --alerta: #f59e0b;
+    --erro: #ef4444; --borda: #2c3850;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: 'Segoe UI', Roboto, Arial, sans-serif;
+    background: var(--bg); color: var(--texto); min-height: 100vh;
+    display: flex; align-items: center; justify-content: center; padding: 20px;
+  }
+  .caixa {
+    background: var(--card); border: 1px solid var(--borda); border-radius: 14px;
+    padding: 28px; max-width: 520px; width: 100%; text-align: center;
+  }
+  h1 { font-size: 1.3rem; margin: 0 0 6px; }
+  p { color: #c7cedd; line-height: 1.6; }
+  .btn {
+    border: none; border-radius: 8px; padding: 12px 20px;
+    font-weight: 700; cursor: pointer; font-size: 1rem; margin-top: 10px;
+  }
+  .btn-primario { background: var(--marca); color: #06220f; }
+  .btn-secundario { background: transparent; color: #c7cedd; border: 1px solid var(--borda); }
+  .btn:disabled { opacity: 0.6; cursor: not-allowed; }
+  #numeroSorteioAnimado {
+    font-size: 3rem; font-weight: 800; margin: 20px 0; color: var(--alerta);
+  }
+  #resultadoSorteioAnimado {
+    font-size: 1.2rem; font-weight: 700; color: var(--marca); display: none; margin-bottom: 10px;
+  }
+  #contagemAvisoSorteio { font-size: 1.3rem; font-weight: 700; color: var(--alerta); margin-top: 16px; }
+  #avisoSorteio { margin-top: 14px; font-size: 0.9rem; }
+</style>
+</head>
+<body>
+
+<div class="caixa">
+  <!-- Tela limpa, só com o sorteio — é ESTA janela que o admin compartilha na
+       gravação, pra não gravar a página cheia de números vendidos/pendentes
+       no fundo (ver CLAUDE.md / combinado em 2026-12-24). -->
+
+  <!-- Cabeçalho com nome da campanha + relógio ao vivo: fica visível do
+       início ao fim da gravação (confirmação, aviso, animação) pra dar
+       contexto de qual campanha é e quando o sorteio foi realizado de
+       verdade — pedido explícito do dono em 2026-12-24, pra ficar mais
+       "verídico" pra quem assiste o vídeo depois. -->
+  <div id="cabecalhoSorteio" style="margin-bottom:18px; padding-bottom:14px; border-bottom:1px solid var(--borda);">
+    <div id="cabecalhoTitulo" style="font-size:1.3rem; font-weight:800;">Rifa Solidária</div>
+    <div id="cabecalhoCampanha" style="color:#c7cedd; font-size:0.9rem; margin-top:2px;"></div>
+    <div id="cabecalhoRelogio" style="color:var(--alerta); font-size:0.85rem; font-weight:700; margin-top:6px;"></div>
+  </div>
+
+  <div id="telaConfirmar">
+    <h1 style="font-size:1.1rem;">🎲 Sorteio ao vivo</h1>
+    <p id="infoQuantidade">Carregando números elegíveis…</p>
+    <p>
+      Ao confirmar, o navegador vai pedir pra compartilhar a tela — escolha
+      <b>esta janela</b>. Depois disso, o sorteio começa sozinho.
+    </p>
+    <label style="display:flex; align-items:center; gap:8px; justify-content:center; cursor:pointer; margin:14px 0;">
+      <input type="checkbox" id="campoNarrarMicrofone" style="width:auto; margin:0;">
+      🎙️ Narrar com microfone (opcional) — grava sua voz junto com a tela
+    </label>
+    <button class="btn btn-primario" id="btnConfirmarSorteio" disabled>✅ Confirmar e gravar</button>
+  </div>
+
+  <div id="painelSorteioAnimado" style="display:none;">
+    <div id="numeroSorteioAnimado">—</div>
+    <div id="resultadoSorteioAnimado"></div>
+  </div>
+
+  <div id="overlayAvisoSorteio" style="display:none;">
+    <div style="font-size:2.2rem;">⚠️</div>
+    <h1 style="margin:10px 0;">Antes de começar</h1>
+    <p>
+      O sorteio considera <b>apenas os números já vendidos e confirmados</b>.
+      Números não vendidos não participam.
+    </p>
+    <p>
+      Se der algum problema durante a gravação — erro de página, queda de
+      internet, qualquer coisa assim — <b>o sorteio é cancelado
+      automaticamente</b> e pode ser refeito do zero sem nenhum problema.
+    </p>
+    <div id="contagemAvisoSorteio">Começando em 5…</div>
+  </div>
+
+  <button class="btn btn-secundario" id="btnPararGravacao" style="display:none;">Parar gravação</button>
+
+  <div id="avisoSorteio"></div>
+</div>
+
+<script>
+// ───────────────────────────
+// SORTEIO GRAVADO — janela dedicada
+// ───────────────────────────
+// Roda numa janela própria, sem nada da página de administração ao redor,
+// pra que a gravação de tela (getDisplayMedia) capture só o sorteio — a
+// página admin principal continua com todas as listas de números vendidos/
+// pendentes, que não precisam aparecer no vídeo público do sorteio.
+// Os números elegíveis vêm da aba que abriu esta janela via sessionStorage
+// (compartilhado entre uma janela e as que ela abre com window.open — não
+// precisa de token nem chamada ao backend aqui). Ao terminar, o resultado
+// (número, nome, vídeo) volta pra aba admin via postMessage; quem efetivamente
+// envia o vídeo pro Drive e marca o vencedor é a aba admin, não esta janela.
+
+var elegiveis = [];
+try {
+  elegiveis = JSON.parse(sessionStorage.getItem('rifaSorteioElegiveis') || '[]');
+} catch (e) { elegiveis = []; }
+
+var cabecalho = {};
+try {
+  cabecalho = JSON.parse(sessionStorage.getItem('rifaSorteioCabecalho') || '{}');
+} catch (e) { cabecalho = {}; }
+if (cabecalho.titulo) {
+  document.getElementById('cabecalhoTitulo').textContent = cabecalho.titulo;
+  document.title = 'Sorteio — ' + cabecalho.titulo;
+}
+if (cabecalho.campanha) document.getElementById('cabecalhoCampanha').textContent = cabecalho.campanha;
+
+// relógio ao vivo, atualizado a cada segundo — fica rodando durante toda a
+// gravação (confirmação → aviso → animação → resultado) como prova de que o
+// sorteio aconteceu na hora que o vídeo mostra, não foi editado depois
+function atualizarRelogio() {
+  document.getElementById('cabecalhoRelogio').textContent = '🕐 ' + new Date().toLocaleString('pt-BR');
+}
+atualizarRelogio();
+setInterval(atualizarRelogio, 1000);
+
+var infoEl = document.getElementById('infoQuantidade');
+var btnConfirmar = document.getElementById('btnConfirmarSorteio');
+
+if (!window.opener || window.opener.closed) {
+  infoEl.textContent = 'Esta janela precisa ser aberta a partir do painel admin (botão "Abrir janela de sorteio").';
+} else if (!elegiveis.length) {
+  infoEl.textContent = 'Nenhum número elegível recebido. Feche esta janela e clique em "Carregar números elegíveis" no admin antes de abrir o sorteio de novo.';
+} else if (!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia && typeof MediaRecorder !== 'undefined')) {
+  infoEl.textContent = 'Este navegador não permite gravar a própria tela. Use um computador com Chrome ou Edge.';
+} else {
+  infoEl.textContent = elegiveis.length + ' número(s) confirmado(s)/pago(s) elegível(eis) pro sorteio.';
+  btnConfirmar.disabled = false;
+}
+
+var estado = { mediaRecorder: null, chunks: [], streamAtual: null, numeroSorteado: null, nomeSorteado: null, cancelado: false, intervaloAviso: null };
+
+function sortearIndiceCripto(max) {
+  var array = new Uint32Array(1);
+  var limite = Math.floor(0xFFFFFFFF / max) * max;
+  var valor;
+  do {
+    window.crypto.getRandomValues(array);
+    valor = array[0];
+  } while (valor >= limite);
+  return valor % max;
+}
+
+function rodarAnimacaoSorteio() {
+  return new Promise(function (resolve) {
+    var elNumero = document.getElementById('numeroSorteioAnimado');
+    var elResultado = document.getElementById('resultadoSorteioAnimado');
+    elResultado.style.display = 'none';
+    var tiques = 0;
+    var totalTiques = 24;
+    var intervalo = 60;
+    function tique() {
+      if (estado.cancelado) return;
+      var idx = sortearIndiceCripto(elegiveis.length);
+      elNumero.textContent = elegiveis[idx].numero;
+      tiques++;
+      if (tiques < totalTiques) {
+        intervalo += 12;
+        setTimeout(tique, intervalo);
+      } else {
+        var idxFinal = sortearIndiceCripto(elegiveis.length);
+        var sorteado = elegiveis[idxFinal];
+        elNumero.textContent = sorteado.numero;
+        estado.numeroSorteado = sorteado.numero;
+        estado.nomeSorteado = sorteado.nome;
+        estado.horaSorteio = new Date();
+        elResultado.style.display = 'block';
+        elResultado.textContent = '🏆 Sorteado: Nº ' + sorteado.numero + (sorteado.nome ? ' — ' + sorteado.nome : '');
+        setTimeout(resolve, 1200);
+      }
+    }
+    tique();
+  });
+}
+
+function mostrarAvisoAntesDoSorteio() {
+  return new Promise(function (resolve) {
+    document.getElementById('telaConfirmar').style.display = 'none';
+    var overlay = document.getElementById('overlayAvisoSorteio');
+    var contagemEl = document.getElementById('contagemAvisoSorteio');
+    var restante = 5;
+    overlay.style.display = 'block';
+    contagemEl.textContent = 'Começando em ' + restante + '…';
+    estado.intervaloAviso = setInterval(function () {
+      if (estado.cancelado) { clearInterval(estado.intervaloAviso); return; }
+      restante--;
+      if (restante <= 0) {
+        clearInterval(estado.intervaloAviso);
+        overlay.style.display = 'none';
+        resolve();
+      } else {
+        contagemEl.textContent = 'Começando em ' + restante + '…';
+      }
+    }, 1000);
+  });
+}
+
+function pararGravacao() {
+  if (estado.mediaRecorder && estado.mediaRecorder.state !== 'inactive') {
+    estado.mediaRecorder.stop();
+  }
+  document.getElementById('btnPararGravacao').style.display = 'none';
+}
+
+function cancelarSorteioPorErro(motivo) {
+  estado.cancelado = true;
+  if (estado.intervaloAviso) { clearInterval(estado.intervaloAviso); estado.intervaloAviso = null; }
+  if (estado.mediaRecorder && estado.mediaRecorder.state !== 'inactive') {
+    estado.mediaRecorder.onstop = null;
+    estado.mediaRecorder.stop();
+  }
+  if (estado.streamAtual) {
+    estado.streamAtual.getTracks().forEach(function (t) { t.stop(); });
+  }
+  estado.chunks = [];
+  estado.numeroSorteado = null;
+  estado.nomeSorteado = null;
+  window.removeEventListener('offline', aoFicarOffline);
+  document.getElementById('overlayAvisoSorteio').style.display = 'none';
+  document.getElementById('painelSorteioAnimado').style.display = 'none';
+  document.getElementById('btnPararGravacao').style.display = 'none';
+  var avisoEl = document.getElementById('avisoSorteio');
+  avisoEl.style.color = '#fca5a5';
+  avisoEl.textContent = 'Sorteio cancelado (' + motivo + '). Nenhum vídeo foi salvo — pode fechar esta janela e abrir "Sorteio" de novo no admin quando quiser.';
+}
+
+function aoFicarOffline() { cancelarSorteioPorErro('a conexão com a internet caiu'); }
+
+btnConfirmar.addEventListener('click', async function () {
+  this.disabled = true;
+  var avisoEl = document.getElementById('avisoSorteio');
+  avisoEl.textContent = '';
+  estado.cancelado = false;
+  var iniciouCaptura = false;
+  try {
+    // preferCurrentTab (Chrome/Edge) faz o navegador já oferecer esta própria
+    // janela como opção natural de compartilhamento — em navegadores sem
+    // suporte, é ignorado e cai no seletor normal (o admin escolhe esta janela).
+    var displayStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false, preferCurrentTab: true });
+    iniciouCaptura = true;
+
+    // microfone é opcional (checkbox) e pedido só depois da tela já estar
+    // sendo compartilhada — se a pessoa negar o microfone, o sorteio continua
+    // normalmente só sem narração, em vez de cancelar tudo
+    var stream = displayStream;
+    if (document.getElementById('campoNarrarMicrofone').checked) {
+      try {
+        var micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        // os tracks do mic entram no stream combinado abaixo — parar
+        // estado.streamAtual (que é esse combinado) já para o track do mic
+        // junto, sem precisar guardar micStream à parte
+        stream = new MediaStream(displayStream.getVideoTracks().concat(micStream.getAudioTracks()));
+      } catch (eMic) {
+        avisoEl.style.color = '#f59e0b';
+        avisoEl.textContent = 'Não foi possível acessar o microfone — gravando só a tela, sem narração.';
+      }
+    }
+
+    estado.streamAtual = stream;
+    estado.chunks = [];
+    var mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9' : 'video/webm';
+    var recorder = new MediaRecorder(stream, { mimeType: mimeType });
+    estado.mediaRecorder = recorder;
+    recorder.ondataavailable = function (e) { if (e.data && e.data.size > 0) estado.chunks.push(e.data); };
+    recorder.onstop = function () {
+      stream.getTracks().forEach(function (t) { t.stop(); });
+      window.removeEventListener('offline', aoFicarOffline);
+      if (!estado.numeroSorteado) return;
+      var blob = new Blob(estado.chunks, { type: 'video/webm' });
+      avisoEl.style.color = '#22c55e';
+      avisoEl.textContent = 'Sorteio concluído! Enviando resultado pro painel admin…';
+      try {
+        if (window.opener && !window.opener.closed) {
+          window.opener.postMessage({
+            tipo: 'rifaSorteioConcluido',
+            numeroSorteado: estado.numeroSorteado,
+            nomeSorteado: estado.nomeSorteado || '',
+            totalElegiveis: elegiveis.length,
+            horaSorteio: (estado.horaSorteio || new Date()).toISOString(),
+            blobVideo: blob
+          }, location.origin);
+          avisoEl.textContent = 'Pronto! Resultado enviado pro painel admin — pode fechar esta janela.';
+        } else {
+          avisoEl.style.color = '#fca5a5';
+          avisoEl.textContent = 'A aba do admin foi fechada — o vídeo não pôde ser enviado pra lá. Feche esta janela e refaça o sorteio.';
+        }
+      } catch (e) {
+        avisoEl.style.color = '#fca5a5';
+        avisoEl.textContent = 'Erro ao enviar o resultado pro admin. Feche esta janela e refaça o sorteio.';
+      }
+    };
+
+    displayStream.getVideoTracks()[0].addEventListener('ended', function () {
+      cancelarSorteioPorErro('o compartilhamento de tela foi interrompido');
+    });
+    window.addEventListener('offline', aoFicarOffline);
+
+    recorder.start();
+    document.getElementById('btnPararGravacao').style.display = 'inline-block';
+
+    await mostrarAvisoAntesDoSorteio();
+    if (estado.cancelado) return;
+
+    document.getElementById('painelSorteioAnimado').style.display = 'block';
+    await rodarAnimacaoSorteio();
+    if (estado.cancelado) return;
+
+    setTimeout(pararGravacao, 2500);
+  } catch (e) {
+    if (iniciouCaptura) {
+      cancelarSorteioPorErro('erro inesperado durante a gravação');
+    } else {
+      btnConfirmar.disabled = false;
+      avisoEl.style.color = '#fca5a5';
+      avisoEl.textContent = 'Não foi possível gravar (você precisa permitir o compartilhamento de tela quando o navegador pedir, escolhendo esta janela).';
+    }
+  }
+});
+
+document.getElementById('btnPararGravacao').addEventListener('click', function () {
+  if (estado.numeroSorteado) {
+    pararGravacao();
+  } else {
+    cancelarSorteioPorErro('parado manualmente antes do sorteio terminar');
+  }
+});
+</script>
+</body>
+</html>

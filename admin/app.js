@@ -778,14 +778,16 @@ document.getElementById('btnAdicionarBloco').addEventListener('click', async fun
     avisoEl.textContent = 'Digite uma quantidade válida (entre 1 e 1000).';
     return;
   }
-  if (!confirm('Adicionar mais ' + quantidade + ' números à rifa? Essa ação não pode ser desfeita sozinha.')) return;
+  if (!confirm('Adicionar mais ' + quantidade + ' números à rifa? Essa ação não pode ser desfeita sozinha. Essa ação pede o PIN.')) return;
+  var pin = await pedirPin('Digite seu PIN atual pra adicionar o bloco:');
+  if (!pin) return;
 
   var btn = document.getElementById('btnAdicionarBloco');
   btn.disabled = true;
   btn.innerHTML = '<span class="spinner"></span> Adicionando…';
   mostrarEsperaTela('Adicionando números…');
   try {
-    var r = await chamarGas({ acao: 'rifaAdminAdicionarBloco', quantidade: quantidade });
+    var r = await chamarGas({ acao: 'rifaAdminAdicionarBloco', quantidade: quantidade, pin: pin });
     if (!r.ok) {
       avisoEl.style.color = '#fca5a5';
       avisoEl.textContent = r.erro || 'Erro ao adicionar o bloco.';
@@ -805,6 +807,49 @@ document.getElementById('btnAdicionarBloco').addEventListener('click', async fun
   }
 });
 
+// Reverso do "Adicionar bloco" — tira os últimos números (maior numeração).
+// O backend (rifaAdminRemoverBloco) recusa se algum deles já tiver reserva,
+// comprovante ou venda, então não precisa confirmar isso aqui de novo — só
+// mostra o erro que vier.
+document.getElementById('btnRemoverBloco').addEventListener('click', async function () {
+  var avisoEl = document.getElementById('avisoBloco');
+  avisoEl.textContent = '';
+  var campo = document.getElementById('campoQuantidadeBloco');
+  var quantidade = parseInt(campo.value, 10);
+  if (!quantidade || quantidade < 1 || quantidade > 1000) {
+    avisoEl.style.color = '#fca5a5';
+    avisoEl.textContent = 'Digite uma quantidade válida (entre 1 e 1000).';
+    return;
+  }
+  if (!confirm('Remover os últimos ' + quantidade + ' números da rifa? Só funciona se nenhum deles já tiver reserva/venda. Essa ação pede o PIN.')) return;
+  var pin = await pedirPin('Digite seu PIN atual pra remover o bloco:');
+  if (!pin) return;
+
+  var btn = this;
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> Removendo…';
+  mostrarEsperaTela('Removendo números…');
+  try {
+    var r = await chamarGas({ acao: 'rifaAdminRemoverBloco', quantidade: quantidade, pin: pin });
+    if (!r.ok) {
+      avisoEl.style.color = '#fca5a5';
+      avisoEl.textContent = r.erro || 'Erro ao remover o bloco.';
+    } else {
+      avisoEl.style.color = '#22c55e';
+      avisoEl.textContent = 'Pronto! ' + r.quantidadeRemovida + ' número(s) removido(s). Total agora: ' + r.novoTotal + '.';
+      campo.value = '';
+      document.getElementById('statTotalNumeros').textContent = r.novoTotal;
+    }
+  } catch (e) {
+    avisoEl.style.color = '#fca5a5';
+    avisoEl.textContent = 'Erro de conexão. Tente de novo.';
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Remover bloco';
+    esconderEsperaTela();
+  }
+});
+
 // ───────────────────────────
 // SORTEIO GRAVADO NO NAVEGADOR
 // ───────────────────────────
@@ -812,13 +857,13 @@ document.getElementById('btnAdicionarBloco').addEventListener('click', async fun
 // criptográfico do navegador (crypto.getRandomValues), grava a tela durante
 // a animação via MediaRecorder, e deixa pronto pra baixar ou enviar direto
 // pro Drive + aplicar como vencedor oficial. Tudo roda no próprio admin, sem
-// precisar de app de terceiro nem subir o vídeo manualmente.
+// precisar de app de terceiro nem subir o vídeo manualmente. A gravação em
+// si (MediaRecorder, getDisplayMedia) roda na janela separada sorteio.html —
+// aqui só guardamos os elegíveis enviados pra ela e o resultado que ela
+// manda de volta por postMessage.
 
 var estadoSorteio = {
   elegiveis: [],       // [{numero, nome}] — só números 'vendido'
-  mediaRecorder: null,
-  chunks: [],
-  streamAtual: null,
   blobVideo: null,
   numeroSorteado: null,
   nomeSorteado: null
@@ -848,233 +893,41 @@ document.getElementById('btnCarregarElegiveis').addEventListener('click', async 
   });
 });
 
-// Sorteio sem viés: rejeita valores que não dividem igualmente o espaço de
-// 32 bits, em vez de só aplicar "% max" direto (que levemente favoreceria
-// os números mais baixos quando a lista não é potência de 2).
-function sortearIndiceCripto(max) {
-  var array = new Uint32Array(1);
-  var limite = Math.floor(0xFFFFFFFF / max) * max;
-  var valor;
-  do {
-    window.crypto.getRandomValues(array);
-    valor = array[0];
-  } while (valor >= limite);
-  return valor % max;
-}
-
-function rodarAnimacaoSorteio() {
-  return new Promise(function (resolve) {
-    var elNumero = document.getElementById('numeroSorteioAnimado');
-    var elResultado = document.getElementById('resultadoSorteioAnimado');
-    elResultado.style.display = 'none';
-    var tiques = 0;
-    var totalTiques = 24;
-    var intervalo = 60;
-    function tique() {
-      // mesma proteção do aviso de 5s: se o sorteio foi cancelado no meio da
-      // animação (erro/queda de internet), simplesmente para de agendar o
-      // próximo tique e nunca resolve — cancelarSorteioPorErro já cuidou da
-      // tela e do recorder, não tem nada mais a fazer aqui
-      if (estadoSorteio.cancelado) return;
-      var idx = sortearIndiceCripto(estadoSorteio.elegiveis.length);
-      elNumero.textContent = estadoSorteio.elegiveis[idx].numero;
-      tiques++;
-      if (tiques < totalTiques) {
-        intervalo += 12; // desacelera gradualmente até parar
-        setTimeout(tique, intervalo);
-      } else {
-        // esse último sorteio é o que vale — os anteriores foram só pra animação
-        var idxFinal = sortearIndiceCripto(estadoSorteio.elegiveis.length);
-        var sorteado = estadoSorteio.elegiveis[idxFinal];
-        elNumero.textContent = sorteado.numero;
-        estadoSorteio.numeroSorteado = sorteado.numero;
-        estadoSorteio.nomeSorteado = sorteado.nome;
-        elResultado.style.display = 'block';
-        elResultado.textContent = '🏆 Sorteado: Nº ' + sorteado.numero + (sorteado.nome ? ' — ' + sorteado.nome : '');
-        setTimeout(resolve, 1200);
-      }
-    }
-    tique();
-  });
-}
-
-function pararGravacaoSorteio() {
-  if (estadoSorteio.mediaRecorder && estadoSorteio.mediaRecorder.state !== 'inactive') {
-    estadoSorteio.mediaRecorder.stop();
-  }
-  document.getElementById('btnPararGravacao').style.display = 'none';
-  var btnGravar = document.getElementById('btnGravarSortear');
-  btnGravar.style.display = 'inline-block';
-  btnGravar.disabled = false;
-  // se foi parado manualmente antes do sorteio terminar (ex.: durante o
-  // aviso de 5s ou no meio da animação), não deixa nada aberto na tela —
-  // o onstop já cuida de não gerar vídeo quando numeroSorteado ainda é null
-  document.getElementById('overlayAvisoSorteio').style.display = 'none';
-  document.getElementById('painelSorteioAnimado').style.display = 'none';
-}
-
-// Mostra o aviso ("só número vendido participa" + "se der erro, cancela")
-// já DURANTE a gravação, com uma contagem de 5s visível na tela — a pessoa
-// que assistir o vídeo depois vê o aviso sendo lido/contado antes do sorteio
-// disparar, não só o resultado pronto. Resolve a Promise quando o aviso some
-// sozinho e está na hora de rodar o sorteio de verdade.
-function mostrarAvisoAntesDoSorteio() {
-  return new Promise(function (resolve) {
-    var overlay = document.getElementById('overlayAvisoSorteio');
-    var contagemEl = document.getElementById('contagemAvisoSorteio');
-    var restante = 5;
-    overlay.style.display = 'flex';
-    contagemEl.textContent = 'Começando em ' + restante + '…';
-    estadoSorteio.intervaloAviso = setInterval(function () {
-      // se cancelarSorteioPorErro rodou nesse meio-tempo (ex.: internet caiu
-      // durante a contagem), não deixa esse intervalo "ressuscitar" o
-      // sorteio chamando resolve() depois do cancelamento já ter acontecido
-      if (estadoSorteio.cancelado) { clearInterval(estadoSorteio.intervaloAviso); return; }
-      restante--;
-      if (restante <= 0) {
-        clearInterval(estadoSorteio.intervaloAviso);
-        overlay.style.display = 'none';
-        resolve();
-      } else {
-        contagemEl.textContent = 'Começando em ' + restante + '…';
-      }
-    }, 1000);
-  });
-}
-
-// Cancela o sorteio em andamento por qualquer motivo (erro de página, queda
-// de internet, exceção inesperada) — descarta a gravação (não vira vídeo
-// nenhum, não sobra lixo pra enviar), esconde os painéis e deixa tudo pronto
-// pra tentar de novo do zero, sem travar o admin.
-function cancelarSorteioPorErro(motivo) {
-  estadoSorteio.cancelado = true;
-  if (estadoSorteio.intervaloAviso) { clearInterval(estadoSorteio.intervaloAviso); estadoSorteio.intervaloAviso = null; }
-  if (estadoSorteio.mediaRecorder && estadoSorteio.mediaRecorder.state !== 'inactive') {
-    estadoSorteio.mediaRecorder.onstop = null; // não gera vídeo de um sorteio cancelado
-    estadoSorteio.mediaRecorder.stop();
-  }
-  if (estadoSorteio.streamAtual) {
-    estadoSorteio.streamAtual.getTracks().forEach(function (t) { t.stop(); });
-  }
-  estadoSorteio.chunks = [];
-  estadoSorteio.numeroSorteado = null;
-  estadoSorteio.nomeSorteado = null;
-  document.getElementById('overlayAvisoSorteio').style.display = 'none';
-  document.getElementById('painelSorteioAnimado').style.display = 'none';
-  document.getElementById('btnPararGravacao').style.display = 'none';
-  var btnGravarCancelado = document.getElementById('btnGravarSortear');
-  btnGravarCancelado.style.display = 'inline-block';
-  btnGravarCancelado.disabled = false;
-  window.removeEventListener('offline', aoFicarOffline);
-  var avisoEl = document.getElementById('avisoSorteioAnimado');
-  avisoEl.style.color = '#fca5a5';
-  avisoEl.textContent = 'Sorteio cancelado (' + motivo + '). Nenhum vídeo foi salvo — pode clicar em "Gravar e sortear" de novo quando quiser.';
-}
-
-function aoFicarOffline() {
-  cancelarSorteioPorErro('a conexão com a internet caiu');
-}
-
-document.getElementById('btnGravarSortear').addEventListener('click', async function () {
+// Abre a janela dedicada do sorteio (sorteio.html) — é ELA que faz a
+// gravação de tela de verdade, sorteia e grava via MediaRecorder; esta aba
+// admin só prepara os dados (elegiveis + cabeçalho com nome da campanha) via
+// sessionStorage antes de abrir, e recebe o resultado de volta via
+// postMessage quando a outra janela termina. Grava "numa janela separada"
+// em vez de inline nesta página pra gravação não incluir as listas de
+// números vendidos/pendentes no fundo (pedido em 2026-12-24).
+document.getElementById('btnGravarSortear').addEventListener('click', function () {
   if (!estadoSorteio.elegiveis.length) return;
-  // desabilita JÁ, antes de qualquer await — sem isso o botão fica clicável
-  // durante os vários segundos em que o diálogo "compartilhar tela" do
-  // navegador pode ficar aberto (o display:none só acontece depois que
-  // getDisplayMedia resolve), e um segundo clique nessa janela dispararia
-  // uma segunda gravação concorrente, corrompendo o estado global
-  // compartilhado (estadoSorteio.chunks, numeroSorteado, os elementos de
-  // tela da animação) entre as duas tentativas simultâneas.
-  this.disabled = true;
-  var avisoEl = document.getElementById('avisoSorteioAnimado');
-  avisoEl.textContent = '';
-  estadoSorteio.cancelado = false;
-  // estadoSorteio.mediaRecorder/streamAtual nunca voltam a null depois de uma
-  // primeira tentativa — essa flag local (não o estado global, que fica
-  // "sujo" de tentativas anteriores) é o que diz se ESTA tentativa chegou a
-  // iniciar a captura, pra decidir certo qual mensagem mostrar no catch
-  var iniciouCaptura = false;
-  try {
-    var stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
-    iniciouCaptura = true;
-    estadoSorteio.streamAtual = stream;
-    estadoSorteio.chunks = [];
-    var mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9' : 'video/webm';
-    var recorder = new MediaRecorder(stream, { mimeType: mimeType });
-    estadoSorteio.mediaRecorder = recorder;
-    recorder.ondataavailable = function (e) { if (e.data && e.data.size > 0) estadoSorteio.chunks.push(e.data); };
-    recorder.onstop = function () {
-      stream.getTracks().forEach(function (t) { t.stop(); });
-      window.removeEventListener('offline', aoFicarOffline);
-      if (!estadoSorteio.numeroSorteado) return; // sorteio cancelado no meio — não monta vídeo nenhum
-      var blob = new Blob(estadoSorteio.chunks, { type: 'video/webm' });
-      estadoSorteio.blobVideo = blob;
-      document.getElementById('videoPreviaSorteio').src = URL.createObjectURL(blob);
-      document.getElementById('previaVideoSorteio').style.display = 'block';
-      var descricaoAuto = 'Sorteio realizado em ' + new Date().toLocaleString('pt-BR') +
-        ', entre ' + estadoSorteio.elegiveis.length + ' número(s) confirmado(s)/pago(s), usando o ' +
-        'gerador aleatório criptográfico do navegador. Número sorteado: ' + estadoSorteio.numeroSorteado +
-        (estadoSorteio.nomeSorteado ? ' — ' + estadoSorteio.nomeSorteado : '') + '.';
-      document.getElementById('descricaoAutomaticaSorteio').value = descricaoAuto;
-    };
-
-    // se o usuário clicar "Parar de compartilhar" na própria barra do
-    // navegador (em vez do nosso botão), trata como cancelamento completo —
-    // não só pararGravacaoSorteio(): se isso acontecer durante os 5s de
-    // aviso ou no meio da animação, o setInterval/setTimeout pendente ainda
-    // ia disparar sozinho mais tarde e "ressuscitar" um sorteio sem gravação
-    // nenhuma rodando por trás (número sorteado aparecendo na tela sem
-    // nenhum vídeo real sendo produzido) — cancelarSorteioPorErro já limpa
-    // tudo isso (intervalo, flag `cancelado`, onstop anulado)
-    stream.getVideoTracks()[0].addEventListener('ended', function () {
-      cancelarSorteioPorErro('o compartilhamento de tela foi interrompido');
-    });
-
-    // se a internet cair a qualquer momento entre o início da gravação e o
-    // fim do sorteio, cancela tudo automaticamente — sem isso o admin pode
-    // achar que deu certo e na verdade o resultado não é confiável
-    window.addEventListener('offline', aoFicarOffline);
-
-    recorder.start();
-    document.getElementById('btnGravarSortear').style.display = 'none';
-    document.getElementById('btnPararGravacao').style.display = 'inline-block';
-
-    // aviso + contagem de 5s ANTES do sorteio começar — já gravado, pra quem
-    // assistir depois ver a regra sendo explicada antes do número sair
-    await mostrarAvisoAntesDoSorteio();
-    if (estadoSorteio.cancelado) return; // caiu a internet bem durante os 5s — já tratado
-
-    document.getElementById('painelSorteioAnimado').style.display = 'block';
-    await rodarAnimacaoSorteio();
-    if (estadoSorteio.cancelado) return; // cancelado no meio da animação — já tratado
-
-    // segura mais 2.5s gravando o resultado na tela antes de encerrar sozinho
-    setTimeout(pararGravacaoSorteio, 2500);
-  } catch (e) {
-    // qualquer erro inesperado no meio do processo (ou o usuário cancelando
-    // o pedido de compartilhamento de tela) cancela o sorteio do mesmo jeito
-    // — nunca deixa um vídeo pela metade pronto pra enviar por engano
-    if (iniciouCaptura) {
-      cancelarSorteioPorErro('erro inesperado durante a gravação');
-    } else {
-      this.disabled = false; // nunca chegou a iniciar nada — nem getDisplayMedia resolveu
-      avisoEl.style.color = '#fca5a5';
-      avisoEl.textContent = 'Não foi possível gravar (você precisa permitir o compartilhamento de tela quando o navegador pedir).';
-    }
-  }
+  var tituloRifa = (document.getElementById('cfgTituloRifa').value || 'Rifa Solidária').trim();
+  var campanhaLabel = document.getElementById('indicadorCampanha').textContent.trim();
+  sessionStorage.setItem('rifaSorteioElegiveis', JSON.stringify(estadoSorteio.elegiveis));
+  sessionStorage.setItem('rifaSorteioCabecalho', JSON.stringify({ titulo: tituloRifa, campanha: campanhaLabel }));
+  window.open('sorteio.html', 'sorteioRifa', 'width=720,height=680');
 });
 
-document.getElementById('btnPararGravacao').addEventListener('click', function () {
-  // se o sorteio já saiu (numeroSorteado já definido — ex.: clicou durante os
-  // 2.5s de espera depois do resultado), é só um "parar mais cedo" normal e
-  // o vídeo é montado igual. Se clicou ANTES do resultado sair (durante o
-  // aviso de 5s ou no meio da animação), é um cancelamento de verdade — sem
-  // isso, o setInterval/setTimeout pendente da etapa em andamento ia
-  // continuar e disparar o sorteio sozinho, sem gravação nenhuma rodando atrás.
-  if (estadoSorteio.numeroSorteado) {
-    pararGravacaoSorteio();
-  } else {
-    cancelarSorteioPorErro('parado manualmente antes do sorteio terminar');
-  }
+// Recebe o resultado da janela de sorteio quando ela termina (número, nome,
+// vídeo) — valida a origem pra nunca aceitar isso de outro site. A partir
+// daqui o fluxo é igual ao de antes: preenche a prévia do vídeo e a
+// descrição automática, prontos pra "Enviar pro Drive e aplicar como vencedor".
+window.addEventListener('message', function (ev) {
+  if (ev.origin !== location.origin) return;
+  if (!ev.data || ev.data.tipo !== 'rifaSorteioConcluido') return;
+  estadoSorteio.numeroSorteado = ev.data.numeroSorteado;
+  estadoSorteio.nomeSorteado = ev.data.nomeSorteado || '';
+  estadoSorteio.blobVideo = ev.data.blobVideo;
+
+  var horaSorteio = ev.data.horaSorteio ? new Date(ev.data.horaSorteio) : new Date();
+  var descricaoAuto = 'Sorteio realizado em ' + horaSorteio.toLocaleString('pt-BR') +
+    ', entre ' + (ev.data.totalElegiveis || estadoSorteio.elegiveis.length) + ' número(s) confirmado(s)/pago(s), usando o ' +
+    'gerador aleatório criptográfico do navegador. Número sorteado: ' + estadoSorteio.numeroSorteado +
+    (estadoSorteio.nomeSorteado ? ' — ' + estadoSorteio.nomeSorteado : '') + '.';
+  document.getElementById('descricaoAutomaticaSorteio').value = descricaoAuto;
+  document.getElementById('videoPreviaSorteio').src = URL.createObjectURL(estadoSorteio.blobVideo);
+  document.getElementById('previaVideoSorteio').style.display = 'block';
 });
 
 document.getElementById('btnBaixarVideoSorteio').addEventListener('click', function () {
@@ -1095,7 +948,6 @@ document.getElementById('btnApagarVideoSorteio').addEventListener('click', funct
   estadoSorteio.blobVideo = null;
   estadoSorteio.numeroSorteado = null;
   estadoSorteio.nomeSorteado = null;
-  estadoSorteio.chunks = [];
   var video = document.getElementById('videoPreviaSorteio');
   video.pause();
   video.removeAttribute('src');
@@ -1103,8 +955,6 @@ document.getElementById('btnApagarVideoSorteio').addEventListener('click', funct
   document.getElementById('descricaoAutomaticaSorteio').value = '';
   document.getElementById('previaVideoSorteio').style.display = 'none';
   document.getElementById('avisoSorteioAnimado').textContent = '';
-  document.getElementById('btnGravarSortear').style.display = 'inline-block';
-  document.getElementById('btnPararGravacao').style.display = 'none';
 });
 
 function blobParaBase64(blob) {

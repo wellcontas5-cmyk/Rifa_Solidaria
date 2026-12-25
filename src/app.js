@@ -916,7 +916,7 @@ function abrirModalPix(numeroReferencia) {
     '<div class="erro-msg" id="erroModalPix"></div>' +
     '<div class="aviso">Até confirmarmos o pagamento, o número fica travado só pra você.</div>' +
     '<div style="margin-top:16px; display:flex; gap:10px; justify-content:flex-end;">' +
-    '<button class="btn btn-secundario" id="btnFecharDepois">Enviar depois</button>' +
+    '<button class="btn" style="background:var(--alerta); color:#3a2400;" id="btnFecharDepois">Enviar depois</button>' +
     '<button class="btn btn-primario" id="btnEnviarComprovante" disabled>Enviar comprovante</button>' +
     '</div>' +
     // Este card é tudo-ou-nada: ou paga TODOS os números dele, ou cancela

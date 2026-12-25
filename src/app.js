@@ -586,15 +586,16 @@ function renderizarSelo() {
   var selo = document.getElementById('seloSorteio');
   var seloArrecadado = document.getElementById('seloArrecadado');
   var seloMeta = document.getElementById('seloMeta');
+  var seloFalta = document.getElementById('seloFalta');
   var valorNumero = Number(c.valor_numero) || 15;
   var totalNumeros = estado.grade.length || Number(c.total_numeros) || 100;
   var vendidos = estado.grade.filter(function (n) { return n.status === 'vendido'; }).length;
+  var valorArrecadado = vendidos * valorNumero;
   // só conta números JÁ CONFIRMADOS (vendido) — "aguardando_confirmacao"
   // ainda pode cair por falta de pagamento, então entraria aqui como
   // "arrecadado" sem ter entrado de verdade (pedido em 2026-12-25, logo
   // abaixo do selo de progresso do sorteio).
   if (vendidos > 0) {
-    var valorArrecadado = vendidos * valorNumero;
     seloArrecadado.textContent = '💰 Já arrecadado: ' + formatarMoeda(valorArrecadado);
     seloArrecadado.style.display = 'block';
   } else {
@@ -604,8 +605,22 @@ function renderizarSelo() {
   // números × valor do número) — pedido em 2026-12-25, logo abaixo do já
   // arrecadado, pra dar noção de quanto falta. Atualiza sozinha se o admin
   // aumentar a quantidade de números (totalNumeros vem de estado.grade.length).
-  seloMeta.textContent = '🎯 Meta: ' + formatarMoeda(totalNumeros * valorNumero);
+  var valorMeta = totalNumeros * valorNumero;
+  seloMeta.textContent = '🎯 Meta: ' + formatarMoeda(valorMeta);
   seloMeta.style.display = 'block';
+  // falta = meta - arrecadado, NUNCA negativo — "falta -R$ 800" não faz
+  // sentido pra quem está lendo (pedido em 2026-12-25). Se já bateu ou
+  // passou da meta, troca a mensagem por "Meta batida!" em vez de mostrar
+  // um valor negativo ou zero sem graça.
+  var valorFaltante = valorMeta - valorArrecadado;
+  if (valorFaltante > 0) {
+    seloFalta.textContent = '📉 Falta: ' + formatarMoeda(valorFaltante);
+    seloFalta.classList.remove('batida');
+  } else {
+    seloFalta.textContent = '🎉 Meta batida!';
+    seloFalta.classList.add('batida');
+  }
+  seloFalta.style.display = 'block';
   if (c.sorteio_data_hora) {
     var d = new Date(c.sorteio_data_hora);
     var dataFmt = isNaN(d.getTime()) ? c.sorteio_data_hora :

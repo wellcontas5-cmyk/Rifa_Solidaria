@@ -633,8 +633,10 @@ function abrirModalDados() {
   // passo 1 não pede mais nome/telefone — só confirma a reserva. Isso existe
   // pra travar o número na hora mesmo que a pessoa esteja com pressa e não
   // tenha os dados à mão; ela preenche nome, telefone e sobe o comprovante
-  // depois, a qualquer momento dentro da janela de reserva, clicando de novo
-  // no mesmo número (que passa a aparecer verde pra ela, "Seu número")
+  // depois, a qualquer momento dentro da janela de reserva, tocando em
+  // "Continuar" na barra flutuante (texto corrigido em 2026-12-25 — dizia
+  // "clique no número de novo", mas isso virou o toggle de cancelar desde o
+  // pedido de marcar/desmarcar direto no clique; ver cancelarReservaDireto)
   document.getElementById('modalConteudo').innerHTML =
     '<h3>Reservar número(s) ' + todosOsNumeros.join(', ') + '</h3>' +
     (qtdPendente > 0
@@ -642,7 +644,8 @@ function abrirModalDados() {
       : '<p>Total: <b>' + formatarMoeda(total) + '</b></p>') +
     '<div class="erro-msg" id="erroModal"></div>' +
     '<div class="aviso">Fica travado só pra você por ' + minutos + ' min — depois volta a ficar ' +
-    'livre se não enviar o comprovante. Pra preencher os dados, clique no número de novo (fica verde).</div>' +
+    'livre se não enviar o comprovante. Pra preencher os dados e enviar o comprovante, toque em ' +
+    '"Continuar" na barra abaixo quando quiser (o número fica verde pra você).</div>' +
     '<div style="margin-top:16px; display:flex; flex-wrap:wrap; gap:10px; justify-content:flex-end;">' +
     '<button class="btn btn-secundario" id="btnCancelarModal">Cancelar</button>' +
     '<button class="btn btn-secundario" id="btnReservarDepois">Reservar e preencher depois</button>' +
@@ -783,7 +786,7 @@ function abrirModalPix(numeroReferencia) {
     '<li>Saia desta tela e abra o app do seu banco pra pagar.</li>' +
     '<li>Pague o valor exato, usando a chave que você copiou.</li>' +
     '<li>Salve o comprovante (print da tela ou o PDF do banco).</li>' +
-    '<li><b>Volte aqui</b> — ou toque de novo no seu número, que fica verde — e anexe o comprovante no campo abaixo.</li>' +
+    '<li><b>Volte aqui</b> — ou toque em "Continuar" na barra flutuante — e anexe o comprovante no campo abaixo.</li>' +
     '</ol>' +
     '</div>' +
     '</div>' +
@@ -818,7 +821,7 @@ function abrirModalPix(numeroReferencia) {
     (souDono ?
       '<div style="text-align:center; margin-top:10px;">' +
       '<button type="button" id="btnCancelarReservaPropria" style="background:none; border:none; color:#f87171; text-decoration:underline; cursor:pointer; font-size:0.85rem; padding:4px;">' +
-      'Não quero mais o número ' + numeroDoCard + ' — cancelar e escolher outro' +
+      'Cancelar número ' + numeroDoCard +
       '</button>' +
       '</div>'
     : '');
@@ -904,8 +907,9 @@ function abrirModalPix(numeroReferencia) {
 // diferentes, em horários diferentes, só agrupados na mesma tela por
 // conveniência; ver `abrirModalPix`/`retomarEnvioComprovante`). Cancelar o
 // lote inteiro ao desistir de UM número surpreenderia quem só queria
-// liberar aquele — a pessoa pode reabrir os outros números do lote (clicando
-// neles de novo, verdes) e decidir cancelar cada um separadamente.
+// liberar aquele — os outros números do lote continuam verdes/reservados
+// normalmente, e a pessoa decide cancelar cada um separadamente (clicando
+// neles, que agora cancela direto — ver cancelarReservaDireto) se quiser.
 async function cancelarReservaEEscolherOutro(numero) {
   if (!confirm('Cancelar a reserva do número ' + numero + ' e deixá-lo livre pra escolher outro?')) return;
 

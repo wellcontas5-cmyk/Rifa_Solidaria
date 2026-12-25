@@ -741,13 +741,13 @@ function abrirModalDados() {
     '<div style="margin-top:16px; display:flex; flex-wrap:wrap; gap:10px; justify-content:flex-end;">' +
     '<button class="btn btn-secundario" id="btnCancelarModal">Cancelar</button>' +
     '<button class="btn btn-secundario" id="btnReservarDepois">Reservar e preencher depois</button>' +
-    '<button class="btn btn-primario" id="btnReservar">Reservar agora</button>' +
+    '<button class="btn btn-primario" id="btnReservar">Pagar agora</button>' +
     '</div>';
 
   document.getElementById('btnCancelarModal').addEventListener('click', fecharModal);
   // os dois botões fazem exatamente a mesma reserva no servidor (sem pedir
   // nome/telefone) — a única diferença é o que acontece DEPOIS de reservar:
-  // "Reservar agora" já leva direto pro passo do Pix/comprovante; "Reservar
+  // "Pagar agora" já leva direto pro passo do Pix/comprovante; "Reservar
   // e preencher depois" só trava o número e fecha, igual clicar "Enviar
   // depois" no passo 2 — pra quem só quer garantir o número rápido e
   // preencher os dados com calma, sem sentir que "tem que fazer tudo agora".

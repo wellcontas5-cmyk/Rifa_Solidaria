@@ -231,21 +231,27 @@
     50% { transform: scale(1.08); }
   }
   .legenda {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
+    display: flex;
+    justify-content: space-between;
     gap: 6px 12px;
     font-size: clamp(0.72rem, 2.6vw, 0.82rem);
     margin-bottom: 14px;
     color: #c7cedd;
   }
-  .legenda span { display: flex; align-items: center; gap: 6px; }
-  /* coluna da direita espelhada: nome primeiro, bolinha de cor depois, tudo
-     alinhado à direita — pedido em 2026-12-24 pra equilibrar visualmente com
-     a coluna da esquerda (bolinha à esquerda, nome à direita) */
-  .legenda span:nth-child(even) { flex-direction: row-reverse; justify-content: flex-end; }
+  .legenda-col { display: flex; flex-direction: column; gap: 6px; }
+  .legenda-col span { display: flex; align-items: center; gap: 6px; }
+  /* coluna da direita espelhada e encostada na borda direita do card — nome
+     primeiro, bolinha de cor depois, pra equilibrar visualmente com a coluna
+     da esquerda (bolinha à esquerda, nome à direita). A própria coluna tem
+     largura fixa (do texto mais longo) e cada linha preenche essa largura
+     com justify-content:flex-end — isso faz as bolinhas ficarem todas na
+     MESMA posição vertical, e é o texto (de tamanho variável) que se ajusta
+     pra esquerda, nunca a bolinha (pedido em 2026-12-24). -->
+  .legenda-col-direita { align-items: flex-end; }
+  .legenda-col-direita span { width: 100%; flex-direction: row-reverse; justify-content: flex-end; }
   .bolinha { width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
   @media (max-width: 380px) {
-    .legenda { grid-template-columns: 1fr; }
+    .legenda { flex-direction: column; }
   }
   .grade {
     display: grid;
@@ -515,12 +521,16 @@
   <div class="card">
     <h2 style="text-align:center; margin:0 0 14px; font-size:clamp(1.2rem, 4.5vw, 1.5rem); color:var(--marca-clara);">🍀 Escolha o seu número da sorte!</h2>
     <div class="legenda">
-      <span><span class="bolinha" style="background:#222c40"></span> Disponível</span>
-      <span><span class="bolinha" style="background:#22c55e"></span> Seu número</span>
-      <span><span class="bolinha" style="background:#f59e0b"></span> Reservado</span>
-      <span><span class="bolinha" style="background:#a855f7"></span> Aguardando confirmação</span>
-      <span><span class="bolinha" style="background:#ef4444"></span> Vendido</span>
-      <span><span class="bolinha" style="background:linear-gradient(135deg,#38bdf8,#0ea5e9)"></span> 🏆 Sorteado</span>
+      <div class="legenda-col">
+        <span><span class="bolinha" style="background:#222c40"></span> Disponível</span>
+        <span><span class="bolinha" style="background:#f59e0b"></span> Reservado</span>
+        <span><span class="bolinha" style="background:#ef4444"></span> Vendido</span>
+      </div>
+      <div class="legenda-col legenda-col-direita">
+        <span>Seu número <span class="bolinha" style="background:#22c55e"></span></span>
+        <span>Aguardando confirmação <span class="bolinha" style="background:#a855f7"></span></span>
+        <span>🏆 Sorteado <span class="bolinha" style="background:linear-gradient(135deg,#38bdf8,#0ea5e9)"></span></span>
+      </div>
     </div>
     <div class="grade" id="grade">
       <!-- números injetados via JS -->

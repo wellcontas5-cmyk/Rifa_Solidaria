@@ -239,7 +239,10 @@
     color: #c7cedd;
   }
   .legenda-col { display: flex; flex-direction: column; gap: 6px; }
-  .legenda-col span { display: flex; align-items: center; gap: 6px; }
+  /* ">" (filho direto), não descendente — sem isso o seletor também pega a
+     própria .bolinha (que é um <span> aninhado dentro do <span> do rótulo),
+     esticando o pontinho redondo numa pílula do tamanho da coluna inteira. */
+  .legenda-col > span { display: flex; align-items: center; gap: 6px; }
   /* coluna da direita espelhada e encostada na borda direita do card — nome
      primeiro, bolinha de cor depois, pra equilibrar visualmente com a coluna
      da esquerda (bolinha à esquerda, nome à direita). A própria coluna tem
@@ -248,7 +251,7 @@
      MESMA posição vertical, e é o texto (de tamanho variável) que se ajusta
      pra esquerda, nunca a bolinha (pedido em 2026-12-24). */
   .legenda-col-direita { align-items: flex-end; }
-  .legenda-col-direita span { width: 100%; flex-direction: row-reverse; justify-content: flex-end; }
+  .legenda-col-direita > span { width: 100%; flex-direction: row-reverse; justify-content: flex-end; }
   .bolinha { width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
   @media (max-width: 380px) {
     .legenda { flex-direction: column; }

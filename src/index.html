@@ -239,6 +239,10 @@
     color: #c7cedd;
   }
   .legenda span { display: flex; align-items: center; gap: 6px; }
+  /* coluna da direita espelhada: nome primeiro, bolinha de cor depois, tudo
+     alinhado à direita — pedido em 2026-12-24 pra equilibrar visualmente com
+     a coluna da esquerda (bolinha à esquerda, nome à direita) */
+  .legenda span:nth-child(even) { flex-direction: row-reverse; justify-content: flex-end; }
   .bolinha { width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
   @media (max-width: 380px) {
     .legenda { grid-template-columns: 1fr; }

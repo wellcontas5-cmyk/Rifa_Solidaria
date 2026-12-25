@@ -520,9 +520,9 @@ function alternarSelecao(numero) {
 // A barra flutuante soma pendentes (já reservados de verdade, sobrevivem a
 // um refresh) + selecionados agora (ainda soltos) num total só — pedido em
 // 2026-12-24, pra ela continuar visível e com "Limpar"/"Continuar" mesmo
-// depois de recarregar a página com números já reservados. "Limpar" só
-// mexe em `estado.selecionados` (não cancela reserva nenhuma — pra isso é
-// clicar no próprio número verde, que desmarca cancelando na hora).
+// depois de recarregar a página com números já reservados. "Limpar" cancela
+// TUDO que ainda está pendente (selecionados soltos + reservas sem
+// comprovante enviado) — ver comentário do btnLimpar mais abaixo.
 function renderizarBarra() {
   var barra = document.getElementById('barraFlutuante');
   var qtd = numerosPendentesDoNavegador().length + estado.selecionados.length;
@@ -552,13 +552,41 @@ function renderizarResumoPendente() {
     : qtdTotal + ' números — <b>' + formatarMoeda(qtdTotal * valor) + '</b>';
 }
 
-// Só limpa o que ainda está solto (clicado agora, sem reserva no servidor
-// ainda) — nunca cancela reserva real nenhuma, mesmo que ela apareça junto
-// na mesma barra. Pra desistir de um número já reservado é só clicar nele
-// (ver `cancelarReservaDireto`), um de cada vez (pedido em 2026-12-24).
-document.getElementById('btnLimpar').addEventListener('click', function () {
+// Limpa TUDO que ainda não tem comprovante enviado: os selecionados soltos
+// (clicados agora, sem reserva no servidor ainda) E as reservas reais sem
+// comprovante (meusNumeros — "reservar e preencher depois"). Nunca toca em
+// quem já mandou comprovante (vira 'aguardando_confirmacao' na grade e
+// `limparMeusNumerosObsoletos` já tira esses de meusNumeros sozinho, então
+// nunca aparecem aqui pra cancelar) — pedido em 2026-12-25, depois do
+// usuário notar que reservar "pra depois" e dar refresh deixava esses
+// números presos, sem jeito de limpá-los pelo botão (só clicando um por um).
+// Spinner dentro do próprio botão enquanto cancela no servidor — pode levar
+// 1-2s por ter mais de um número pra cancelar.
+document.getElementById('btnLimpar').addEventListener('click', async function () {
+  var btn = this;
   estado.selecionados = [];
+  var pendentes = numerosPendentesDoNavegador();
+  if (pendentes.length === 0) {
+    renderizarGrade();
+    renderizarBarra();
+    return;
+  }
+  var textoOriginal = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> Limpando…';
   renderizarGrade();
+  renderizarBarra();
+  await Promise.all(pendentes.map(function (numero) {
+    var codigo = (estado.meusNumeros[numero] && estado.meusNumeros[numero].codigo) || '';
+    return chamarGas({ acao: 'rifaCancelarReservaPropria', numero: numero, codigo: codigo }).catch(function () { return { ok: false }; });
+  }));
+  // limpa/atualiza o estado local com base no que a grade de verdade disser
+  // depois — se algum cancelamento individual falhar (ex.: já não era mais
+  // deste navegador), o número simplesmente continua aparecendo normalmente
+  // na grade, sem travar o resto da limpeza.
+  await carregarGrade();
+  btn.disabled = false;
+  btn.innerHTML = textoOriginal;
   renderizarBarra();
 });
 

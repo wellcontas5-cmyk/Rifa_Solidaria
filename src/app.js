@@ -189,9 +189,16 @@ function renderizarRegras() {
   if (c.contato_whatsapp) {
     contatoEl.style.display = 'block';
     var quem = c.contato_nome ? ' ' + escaparHtml(c.contato_nome) : '';
-    contatoEl.innerHTML = '💬 Dúvidas? Chama' + quem + ' no WhatsApp:<br>' +
+    // emoji numa coluna própria (flex) — sem isso, a quebra de linha do
+    // telefone ficava rente à margem esquerda, um pouco à esquerda do "D"
+    // de "Dúvidas" de cima (que vem depois do emoji); com o texto inteiro
+    // numa coluna ao lado do emoji, as duas linhas ficam alinhadas entre si
+    // (pedido em 2026-12-25).
+    contatoEl.innerHTML =
+      '<div style="display:flex; gap:6px;"><span>💬</span><span>Dúvidas? Chama' + quem + ' no WhatsApp:<br>' +
       '<b style="font-size:1.05em;">' + escaparHtml(c.contato_whatsapp) + '</b> ' +
-      '<button type="button" id="btnCopiarContato" class="btn btn-secundario" style="padding:2px 10px; font-size:0.8rem; margin-left:4px;">📋 Copiar</button>';
+      '<button type="button" id="btnCopiarContato" class="btn btn-secundario" style="padding:2px 10px; font-size:0.8rem; margin-left:4px;">📋 Copiar</button>' +
+      '</span></div>';
     var btnCopiarContato = document.getElementById('btnCopiarContato');
     btnCopiarContato.addEventListener('click', function () {
       navigator.clipboard.writeText(c.contato_whatsapp || '').then(function () {

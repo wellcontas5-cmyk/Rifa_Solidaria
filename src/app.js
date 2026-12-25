@@ -910,7 +910,7 @@ function abrirModalPix(numeroReferencia) {
     '</div>' +
     '<label style="margin-top:18px; display:block; text-align:center;">Comprovante do pagamento</label>' +
     '<div class="upload-area" id="areaUpload">' +
-    '<span id="textoUpload">📎 Clique aqui para anexar o comprovante do Pix</span>' +
+    '<span id="textoUpload">📎 Clique aqui para anexar<br>o comprovante do Pix</span>' +
     '<input type="file" id="inputArquivo" accept="image/*">' +
     '</div>' +
     '<div class="erro-msg" id="erroModalPix"></div>' +

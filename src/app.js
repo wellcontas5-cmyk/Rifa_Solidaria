@@ -906,7 +906,7 @@ function abrirModalPix(numeroReferencia) {
     '<p>Pague <b>' + formatarMoeda(valor) + '</b> via Pix e envie o comprovante abaixo:</p>' +
     '<div class="pix-box">' +
     '<div style="text-align:center;"><b>Titular:</b> ' + escaparHtml(c.pix_nome) + '</div>' +
-    '<button class="btn btn-secundario" id="btnCopiarPix">Clique para copiar chave Pix</button>' +
+    '<button class="btn btn-primario" style="width:100%;" id="btnCopiarPix">📋 Clique para copiar chave Pix</button>' +
     '</div>' +
     '<label style="margin-top:18px; display:block; text-align:center;">Comprovante do pagamento</label>' +
     '<div class="upload-area" id="areaUpload">' +
@@ -954,7 +954,7 @@ function abrirModalPix(numeroReferencia) {
   document.getElementById('btnCopiarPix').addEventListener('click', function () {
     navigator.clipboard.writeText(c.pix_chave || '').then(function () {
       document.getElementById('btnCopiarPix').textContent = 'Copiado! ✅';
-      setTimeout(function () { document.getElementById('btnCopiarPix').textContent = 'Clique para copiar chave Pix'; }, 2000);
+      setTimeout(function () { document.getElementById('btnCopiarPix').textContent = '📋 Clique para copiar chave Pix'; }, 2000);
     });
   });
 

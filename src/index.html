@@ -332,6 +332,19 @@
   .btn-primario { background: var(--marca); color: #06220f; }
   .btn-primario:disabled { background: #3a4458; color: #8a93a8; cursor: not-allowed; }
   .btn-secundario { background: transparent; color: #c7cedd; border: 1px solid var(--borda); }
+  /* Limpar e Continuar empilhados, mesmo tamanho, verde embaixo do vermelho —
+     pedido em 2026-12-25 pra dar mais destaque nos dois numa tela estreita,
+     em vez de ficarem lado a lado espremidos. */
+  .barra-flutuante .botoes-empilhados {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+    max-width: 220px;
+  }
+  .barra-flutuante .botoes-empilhados .btn { width: 100%; }
+  .btn-limpar { background: var(--erro); color: #06220f; }
+  .btn-limpar:disabled { background: #3a4458; color: #8a93a8; cursor: not-allowed; }
 
   .overlay {
     position: fixed; inset: 0;
@@ -570,8 +583,8 @@
   <div class="resumo">
     <span id="qtdSelecionada">0</span> número(s) selecionado(s) — <b id="totalSelecionado">R$ 0</b>
   </div>
-  <div>
-    <button class="btn btn-secundario" id="btnLimpar">Limpar</button>
+  <div class="botoes-empilhados">
+    <button class="btn btn-limpar" id="btnLimpar">Limpar</button>
     <button class="btn btn-primario" id="btnContinuar">Continuar</button>
   </div>
 </div>
@@ -624,6 +637,6 @@
 
 <!-- ?v= evita que o navegador fique servindo uma versão velha do app.js do
      cache — bump este número junto do admin/index.html quando mexer no JS. -->
-<script src="app.js?v=26"></script>
+<script src="app.js?v=27"></script>
 </body>
 </html>

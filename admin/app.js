@@ -788,11 +788,20 @@ async function apagarCampanhaArquivada(nomeAbaArquivo, btn) {
   if (!await confirmarApp('Apagar de vez a planilha e as pastas de comprovantes/backup dessa campanha arquivada? As outras campanhas e a atual não são afetadas. Isso não pode ser desfeito.')) return;
   var pin = await pedirPin('Digite seu PIN atual pra confirmar:');
   if (!pin) return;
-  await comSpinner(btn, 'Apagando…', async function () {
-    var r = await chamarGas({ acao: 'rifaAdminApagarCampanhaArquivada', nomeAbaArquivo: nomeAbaArquivo, pin: pin });
-    if (!r.ok) { await alertarApp(r.erro || 'Erro ao apagar essa campanha.'); return; }
-    carregarCampanhasArquivadas();
-  });
+  try {
+    await comSpinner(btn, 'Apagando…', async function () {
+      var r = await chamarGas({ acao: 'rifaAdminApagarCampanhaArquivada', nomeAbaArquivo: nomeAbaArquivo, pin: pin });
+      if (!r.ok) { await alertarApp(r.erro || 'Erro ao apagar essa campanha.'); return; }
+      carregarCampanhasArquivadas();
+    });
+  } catch (e) {
+    // sem isso, uma falha de REDE (não lógica — chamarGas lança exceção, não
+    // devolve {ok:false}) numa ação destrutiva ficava como promise rejeitada
+    // sem nenhum aviso: o botão voltava ao normal (comSpinner cuida disso no
+    // finally) mas o admin não sabia se apagou ou não (achado na varredura de
+    // 2026-12-25).
+    await alertarApp('Erro de conexão. Tente de novo.');
+  }
 }
 
 async function carregarTotalNumeros() {

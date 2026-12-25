@@ -932,8 +932,13 @@ document.getElementById('btnCarregarElegiveis').addEventListener('click', async 
     var r = await chamarGas({ acao: 'rifaAdminListarVendidos' });
     if (!r.ok) { info.textContent = 'Erro ao carregar os números confirmados/pagos.'; return; }
     estadoSorteio.elegiveis = r.vendidos.map(function (v) { return { numero: v.numero, nome: v.nome }; });
-    if (estadoSorteio.elegiveis.length === 0) {
-      info.textContent = 'Nenhum número confirmado/pago ainda — ainda não dá pra sortear.';
+    // sortear com 0 ou 1 número não faz sentido nenhum — com 1 só, já se
+    // sabe o resultado de antemão, não é um sorteio de verdade (pedido em
+    // 2026-12-24: exige pelo menos 2 números confirmados/pagos)
+    if (estadoSorteio.elegiveis.length < 2) {
+      info.textContent = estadoSorteio.elegiveis.length === 0
+        ? 'Nenhum número confirmado/pago ainda — ainda não dá pra sortear.'
+        : 'Só tem 1 número confirmado/pago — precisa de pelo menos 2 pra fazer sentido sortear.';
       document.getElementById('btnGravarSortear').disabled = true;
     } else {
       info.textContent = estadoSorteio.elegiveis.length + ' número(s) confirmado(s)/pago(s) elegível(eis) pro sorteio.';
@@ -957,6 +962,14 @@ document.getElementById('btnGravarSortear').addEventListener('click', function (
   if (!estadoSorteio.elegiveis.length) {
     document.getElementById('infoElegiveis').textContent =
       '⚠️ Clique em "Carregar números elegíveis" antes de abrir a janela de sorteio.';
+    return;
+  }
+  // mesma trava de "pelo menos 2" do carregamento acima — reforçada aqui
+  // também, caso o botão tenha ficado habilitado de um carregamento anterior
+  // (ex.: cancelou uma reserva depois de carregar, sobrando só 1 elegível)
+  if (estadoSorteio.elegiveis.length < 2) {
+    document.getElementById('infoElegiveis').textContent =
+      '⚠️ Só tem 1 número confirmado/pago — precisa de pelo menos 2 pra fazer sentido sortear.';
     return;
   }
   var tituloRifa = (document.getElementById('cfgTituloRifa').value || 'Rifa Solidária').trim();

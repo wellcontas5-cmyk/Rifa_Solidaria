@@ -201,6 +201,11 @@ if (!window.opener || window.opener.closed) {
   infoEl.textContent = 'Esta janela precisa ser aberta a partir do painel admin (botão "Abrir janela de sorteio").';
 } else if (!elegiveis.length) {
   infoEl.textContent = 'Nenhum número elegível recebido. Feche esta janela e clique em "Carregar números elegíveis" no admin antes de abrir o sorteio de novo.';
+} else if (elegiveis.length < 2) {
+  // sortear com 1 número só não faz sentido — já se sabe o resultado de
+  // antemão (pedido em 2026-12-24); reforço aqui também, não só no admin,
+  // caso esta janela seja reaberta com um sessionStorage desatualizado
+  infoEl.textContent = 'Só tem 1 número confirmado/pago — precisa de pelo menos 2 pra fazer sentido sortear. Feche esta janela.';
 } else if (!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia && typeof MediaRecorder !== 'undefined')) {
   infoEl.textContent = 'Este navegador não permite gravar a própria tela. Use um computador com Chrome ou Edge.';
 } else {

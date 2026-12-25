@@ -228,11 +228,21 @@ function sortearIndiceCripto(max) {
 // início, grave e mais espaçado perto do fim (acompanha a desaceleração
 // visual), e um "tã-dã" de duas notas na hora do resultado.
 // ───────────────────────────
+// `destinoSom` é um MediaStreamAudioDestinationNode — uma "saída" de áudio
+// que vira uma track de MediaStream de verdade, que entra na gravação.
+// Achado em 2026-12-24: tocar só em `ctx.destination` manda o som pras
+// caixinhas do computador, mas o MediaRecorder grava só as tracks que estão
+// dentro do `stream` gravado — sem conectar aqui também, o som tocava ao
+// vivo mas não aparecia no vídeo salvo (vídeo mudo).
 var audioCtx = null;
+var destinoSom = null;
 function contextoAudio() {
   if (!audioCtx) {
     var AC = window.AudioContext || window.webkitAudioContext;
-    if (AC) audioCtx = new AC();
+    if (AC) {
+      audioCtx = new AC();
+      destinoSom = audioCtx.createMediaStreamDestination();
+    }
   }
   return audioCtx;
 }
@@ -244,7 +254,9 @@ function tocarTom(freq, duracaoMs, tipo) {
   osc.type = tipo || 'square';
   osc.frequency.value = freq;
   ganho.gain.value = 0.06; // bem baixo — é só um "clique", não precisa abafar a narração
-  osc.connect(ganho).connect(ctx.destination);
+  osc.connect(ganho);
+  ganho.connect(ctx.destination); // pra quem está gravando ouvir ao vivo
+  ganho.connect(destinoSom);      // pra entrar de fato na gravação
   osc.start();
   ganho.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + duracaoMs / 1000);
   osc.stop(ctx.currentTime + duracaoMs / 1000);
@@ -389,23 +401,31 @@ btnConfirmar.addEventListener('click', async function () {
     var displayStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false, preferCurrentTab: true });
     iniciouCaptura = true;
 
+    // O AudioContext precisa existir ANTES de montar o stream gravado —
+    // é a track de `destinoSom` (não a tela, nem o microfone) que carrega os
+    // tiques/som do resultado pro vídeo final (ver tocarTom acima).
+    // ctx.resume() garante que ele não fique "suspended" (alguns navegadores
+    // criam o AudioContext pausado até uma interação do usuário — o clique
+    // neste botão já conta, mas o resume() explícito evita qualquer corrida).
+    var ctxSom = contextoAudio();
+    if (ctxSom && ctxSom.state === 'suspended') { try { await ctxSom.resume(); } catch (eResume) { /* segue sem travar o sorteio */ } }
+    var tracksGravadas = displayStream.getVideoTracks().slice();
+    if (destinoSom) tracksGravadas = tracksGravadas.concat(destinoSom.stream.getAudioTracks());
+
     // microfone é opcional (checkbox) e pedido só depois da tela já estar
     // sendo compartilhada — se a pessoa negar o microfone, o sorteio continua
     // normalmente só sem narração, em vez de cancelar tudo
-    var stream = displayStream;
     if (document.getElementById('campoNarrarMicrofone').checked) {
       try {
         var micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        // os tracks do mic entram no stream combinado abaixo — parar
-        // estado.streamAtual (que é esse combinado) já para o track do mic
-        // junto, sem precisar guardar micStream à parte
-        stream = new MediaStream(displayStream.getVideoTracks().concat(micStream.getAudioTracks()));
+        tracksGravadas = tracksGravadas.concat(micStream.getAudioTracks());
       } catch (eMic) {
         avisoEl.style.color = '#f59e0b';
-        avisoEl.textContent = 'Não foi possível acessar o microfone — gravando só a tela, sem narração.';
+        avisoEl.textContent = 'Não foi possível acessar o microfone — gravando a tela com os sons do sorteio, mas sem narração.';
       }
     }
 
+    var stream = new MediaStream(tracksGravadas);
     estado.streamAtual = stream;
     estado.chunks = [];
     var mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9' : 'video/webm';

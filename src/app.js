@@ -131,6 +131,13 @@ async function carregarConfig() {
     document.getElementById('telaForaDoAr').style.display = 'block';
     return;
   }
+  // Com o repolling periódico (ver iniciar), dá pra chegar aqui depois de
+  // ter passado pelo bloco "fora do ar" acima numa checagem anterior — sem
+  // restaurar os displays, a página ficaria presa na tela de offline mesmo
+  // depois de o admin publicar de novo.
+  document.querySelector('.topo').style.display = '';
+  document.querySelector('.container').style.display = '';
+  document.getElementById('telaForaDoAr').style.display = 'none';
   var rodapePub = document.getElementById('publicadoEmRodape');
   if (rodapePub) {
     var dataHora = formatarDataHoraPublicacao(r.publicado_em);
@@ -887,4 +894,10 @@ document.getElementById('btnFecharLightbox').addEventListener('click', fecharLig
   renderizarBarra();
   // atualização "em tempo real" — repolling a cada 6s
   setInterval(carregarGrade, 6000);
+  // Config (onde mora o vencedor do sorteio, preço, etc.) só era carregada
+  // uma vez, no início — quem já estava com a página aberta de antes nunca
+  // via o card do vencedor/botão "Assistir ao sorteio" aparecerem sozinhos,
+  // precisando dar F5 manualmente (achado em 2026-12-24). Intervalo mais
+  // longo que o da grade porque muda com bem menos frequência.
+  setInterval(carregarConfig, 20000);
 })();

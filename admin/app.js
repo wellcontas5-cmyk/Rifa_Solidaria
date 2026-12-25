@@ -951,6 +951,13 @@ window.addEventListener('message', function (ev) {
   document.getElementById('descricaoAutomaticaSorteio').value = descricaoAuto;
   document.getElementById('videoPreviaSorteio').src = URL.createObjectURL(estadoSorteio.blobVideo);
   document.getElementById('previaVideoSorteio').style.display = 'block';
+
+  // Pré-preenche o card "marcar o número vencedor" também, pra quem usa esse
+  // caminho manual (ou só quer conferir visualmente antes de clicar em
+  // "Enviar pro Drive e aplicar como vencedor") não precisar redigitar o que
+  // o próprio sorteio já sorteou (pedido em 2026-12-24).
+  document.getElementById('campoVencedorNumero').value = estadoSorteio.numeroSorteado;
+  document.getElementById('campoVencedorNome').value = estadoSorteio.nomeSorteado || '';
 });
 
 document.getElementById('btnBaixarVideoSorteio').addEventListener('click', function () {

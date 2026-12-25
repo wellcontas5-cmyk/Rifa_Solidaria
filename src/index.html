@@ -430,15 +430,17 @@
   }
   .upload-area {
     margin-top: 12px;
-    border: 2px dashed var(--borda);
+    border: 2px dashed var(--alerta);
+    background: rgba(245, 158, 11, 0.08);
     border-radius: 10px;
-    padding: 14px;
+    padding: 16px 14px;
     text-align: center;
-    color: #c7cedd;
+    color: var(--alerta);
     cursor: pointer;
-    font-size: clamp(0.82rem, 2.8vw, 0.92rem);
+    font-size: clamp(0.85rem, 2.9vw, 0.95rem);
+    font-weight: 700;
   }
-  .upload-area.preenchido { border-color: var(--marca); color: var(--marca); }
+  .upload-area.preenchido { border-color: var(--marca); color: var(--marca); background: rgba(34, 197, 94, 0.08); }
   .upload-area input { display: none; }
   .aviso {
     background: #2a1f0c;
@@ -637,6 +639,6 @@
 
 <!-- ?v= evita que o navegador fique servindo uma versão velha do app.js do
      cache — bump este número junto do admin/index.html quando mexer no JS. -->
-<script src="app.js?v=38"></script>
+<script src="app.js?v=39"></script>
 </body>
 </html>

@@ -581,11 +581,17 @@ document.getElementById('btnLimpar').addEventListener('click', async function ()
   var textoOriginal = btn.innerHTML;
   btn.disabled = true;
   btn.innerHTML = '<span class="spinner"></span> Limpando…';
+  // spinner DENTRO de cada número também (não só no botão Limpar) — mesmo
+  // feedback visual já usado no cancelamento individual e no cancelamento
+  // em lote do card de Pix (pedido em 2026-12-25, pro usuário ver os
+  // números "em processo de liberação" na própria grade, não só o botão)
+  pendentes.forEach(function (numero) { numerosCancelandoAgora[numero] = true; });
   renderizarGrade();
   renderizarBarra();
   await Promise.all(pendentes.map(function (numero) {
     var codigo = (estado.meusNumeros[numero] && estado.meusNumeros[numero].codigo) || '';
-    return chamarGas({ acao: 'rifaCancelarReservaPropria', numero: numero, codigo: codigo }).catch(function () { return { ok: false }; });
+    return chamarGas({ acao: 'rifaCancelarReservaPropria', numero: numero, codigo: codigo }).catch(function () { return { ok: false }; })
+      .finally(function () { delete numerosCancelandoAgora[numero]; });
   }));
   // limpa/atualiza o estado local com base no que a grade de verdade disser
   // depois — se algum cancelamento individual falhar (ex.: já não era mais

@@ -277,6 +277,43 @@ function tocarResultado() {
   setTimeout(function () { tocarTom(880, 320, 'sine'); }, 160);
 }
 
+// Música de fundo também sintetizada (sem arquivo pronto, mesmo motivo dos
+// tiques — evita problema de direito autoral) — um acorde sustentado (dó
+// maior) tocando baixinho o sorteio inteiro, com fade-in suave no começo e
+// fade-out no fim, pra não ficar um vídeo "seco" só com os tiques (pedido em
+// 2026-12-24). Guarda os osciladores em `osciladoresMusica` pra poder
+// desligar certinho depois (com fade, não cortando a música de repente).
+var osciladoresMusica = [];
+function iniciarMusicaFundo() {
+  var ctx = contextoAudio();
+  if (!ctx) return;
+  var notas = [261.63, 329.63, 392.00]; // C4, E4, G4 — acorde de dó maior
+  osciladoresMusica = notas.map(function (freq) {
+    var osc = ctx.createOscillator();
+    var ganho = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = freq;
+    ganho.gain.value = 0; // começa mudo, sobe no fade-in abaixo
+    osc.connect(ganho);
+    ganho.connect(ctx.destination);
+    ganho.connect(destinoSom);
+    osc.start();
+    ganho.gain.linearRampToValueAtTime(0.025, ctx.currentTime + 1.5); // bem baixinho — fundo, não protagonista
+    return { osc: osc, ganho: ganho };
+  });
+}
+function pararMusicaFundo() {
+  if (!osciladoresMusica.length || !audioCtx) { osciladoresMusica = []; return; }
+  var agora = audioCtx.currentTime;
+  osciladoresMusica.forEach(function (par) {
+    par.ganho.gain.cancelScheduledValues(agora);
+    par.ganho.gain.setValueAtTime(par.ganho.gain.value, agora);
+    par.ganho.gain.linearRampToValueAtTime(0.0001, agora + 1.2);
+    par.osc.stop(agora + 1.3);
+  });
+  osciladoresMusica = [];
+}
+
 function rodarAnimacaoSorteio() {
   return new Promise(function (resolve) {
     var elNumero = document.getElementById('numeroSorteioAnimado');
@@ -362,6 +399,7 @@ function mostrarAvisoAntesDoSorteio() {
 }
 
 function pararGravacao() {
+  pararMusicaFundo();
   if (estado.mediaRecorder && estado.mediaRecorder.state !== 'inactive') {
     estado.mediaRecorder.stop();
   }
@@ -370,6 +408,7 @@ function pararGravacao() {
 
 function cancelarSorteioPorErro(motivo) {
   estado.cancelado = true;
+  pararMusicaFundo();
   if (estado.intervaloAviso) { clearInterval(estado.intervaloAviso); estado.intervaloAviso = null; }
   if (estado.removerListenerIniciar) { estado.removerListenerIniciar(); estado.removerListenerIniciar = null; }
   if (estado.mediaRecorder && estado.mediaRecorder.state !== 'inactive') {
@@ -471,6 +510,7 @@ btnConfirmar.addEventListener('click', async function () {
     window.addEventListener('offline', aoFicarOffline);
 
     recorder.start();
+    iniciarMusicaFundo();
     document.getElementById('btnPararGravacao').style.display = 'inline-block';
 
     await mostrarAvisoAntesDoSorteio();

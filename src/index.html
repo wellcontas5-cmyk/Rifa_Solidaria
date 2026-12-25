@@ -728,6 +728,19 @@
   </div>
 </div>
 
+<!-- Popup "meta batida" — aparece sozinho pra qualquer visitante assim que
+     a meta (total de números × valor) é atingida, uma vez por navegador
+     (e de novo se a meta aumentar e for batida de novo depois). -->
+<div class="overlay-vencedor" id="overlayMetaBatida">
+  <div class="modal-parabens">
+    <span class="confete-grande">🎉</span>
+    <h2>Meta batida!</h2>
+    <p class="texto-parabens">Alcançamos a meta de arrecadação desta rifa — e isso só foi possível graças a cada pessoa que comprou um número. 💛</p>
+    <p class="texto-parabens">Muito obrigado de coração por fazer parte disso. A rifa continua até o sorteio, então siga de olho por aqui!</p>
+    <button class="btn btn-primario" id="btnFecharMetaBatida" style="width:100%; margin-top:12px;">Fechar</button>
+  </div>
+</div>
+
 <!-- Popup de mensagem geral do admin (ex.: "Bom dia, já arrecadamos R$X!") —
      aparece uma vez por mensagem publicada, pra qualquer visitante. -->
 <div class="overlay-vencedor" id="overlayAvisoGeral">
@@ -778,6 +791,6 @@
 
 <!-- ?v= evita que o navegador fique servindo uma versão velha do app.js do
      cache — bump este número junto do admin/index.html quando mexer no JS. -->
-<script src="app.js?v=57"></script>
+<script src="app.js?v=58"></script>
 </body>
 </html>

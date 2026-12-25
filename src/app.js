@@ -6,6 +6,7 @@ var URL_GAS = 'https://script.google.com/macros/s/AKfycbx0sLqEbERBL50mq5ZfzXBqEU
 var CHAVE_MEUS_NUMEROS = 'rifa_meus_numeros';
 var CHAVE_ACOMPANHAMENTO = 'rifa_acompanhamento';
 var CHAVE_AVISO_GERAL_VISTO = 'rifa_aviso_geral_visto';
+var CHAVE_META_BATIDA_VISTA = 'rifa_meta_batida_vista';
 
 var estado = {
   config: null,
@@ -155,6 +156,27 @@ document.getElementById('btnEscolherMaisNumeros').addEventListener('click', func
   document.getElementById('overlayParabens').classList.remove('visivel');
   var grade = document.getElementById('grade');
   if (grade) grade.scrollIntoView({ behavior: 'smooth', block: 'center' });
+});
+
+// Popup "meta batida" — mostra uma vez por navegador quando a meta (total ×
+// valor) é atingida, pra qualquer visitante (não só quem comprou), pedido em
+// 2026-12-25. Guarda em localStorage QUAL valor de meta já foi celebrado —
+// se o admin aumentar a quantidade de números depois (meta sobe) e a rifa
+// bater a nova meta também, o popup aparece de novo (chave guarda o valor,
+// não só um booleano "já viu").
+function mostrarPopupMetaBatidaSeNovo(valorMeta) {
+  var jaVisto;
+  try { jaVisto = localStorage.getItem(CHAVE_META_BATIDA_VISTA); } catch (e) { jaVisto = null; }
+  if (jaVisto === String(valorMeta)) return;
+  document.getElementById('overlayMetaBatida').classList.add('visivel');
+}
+
+document.getElementById('btnFecharMetaBatida').addEventListener('click', function () {
+  document.getElementById('overlayMetaBatida').classList.remove('visivel');
+  var c = estado.config || {};
+  var valorNumero = Number(c.valor_numero) || 15;
+  var totalNumeros = estado.grade.length || Number(c.total_numeros) || 100;
+  try { localStorage.setItem(CHAVE_META_BATIDA_VISTA, String(totalNumeros * valorNumero)); } catch (e) { /* localStorage indisponível */ }
 });
 
 // Avisa, só uma vez por carregamento de página (não a cada poll de 6s), que
@@ -619,6 +641,9 @@ function renderizarSelo() {
   } else {
     seloFalta.textContent = '🎉 Meta batida!';
     seloFalta.classList.add('batida');
+    // só dispara o popup de agradecimento com pelo menos 1 venda confirmada —
+    // evita o caso de borda de uma rifa recém-criada com total_numeros=0
+    if (vendidos > 0) mostrarPopupMetaBatidaSeNovo(valorMeta);
   }
   seloFalta.style.display = 'block';
   if (c.sorteio_data_hora) {

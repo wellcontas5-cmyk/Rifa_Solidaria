@@ -161,7 +161,7 @@ document.getElementById('btnEscolherMaisNumeros').addEventListener('click', func
 // este navegador tem número(s) reservado(s) sem comprovante enviado ainda —
 // pra quem clicou e saiu no meio do caminho (ou reservou "pra preencher
 // depois" e esqueceu) lembrar de voltar e terminar. Reaproveita o modal
-// genérico (#overlayModal) — o botão "Continuar agora" fecha este aviso e
+// genérico (#overlayModal) — o botão "Pagar agora" fecha este aviso e
 // abre o card de pagamento de verdade, igual ao botão "Continuar" da barra
 // flutuante.
 function avisarPendenciaSeHouver() {
@@ -174,10 +174,10 @@ function avisarPendenciaSeHouver() {
     '<h3>Você tem número(s) pendente(s)</h3>' +
     '<p style="font-size:1.1rem;"><b>' + lista + '</b></p>' +
     '<p style="color:#c7cedd;">Ainda falta enviar o comprovante do Pix pra garantir ' +
-    (pendentes.length === 1 ? 'esse número' : 'esses números') + '. Deseja continuar agora?</p>' +
+    (pendentes.length === 1 ? 'esse número' : 'esses números') + '. Deseja pagar agora?</p>' +
     '<div style="margin-top:16px; display:flex; flex-wrap:wrap; gap:10px; justify-content:flex-end;">' +
     '<button class="btn btn-secundario" id="btnPendenciaDepois">Depois</button>' +
-    '<button class="btn btn-primario" id="btnPendenciaContinuar">Continuar agora</button>' +
+    '<button class="btn btn-primario" id="btnPendenciaContinuar">Pagar agora</button>' +
     '</div>';
   document.getElementById('btnPendenciaDepois').addEventListener('click', fecharModal);
   document.getElementById('btnPendenciaContinuar').addEventListener('click', function () {

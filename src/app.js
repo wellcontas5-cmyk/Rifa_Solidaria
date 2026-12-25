@@ -870,7 +870,7 @@ function abrirModalPix(numeroReferencia) {
   });
 
   document.getElementById('modalConteudo').innerHTML =
-    '<h3>Número(s) reservado(s) ✅:</h3>' +
+    '<h3>Número(s) reservado(s):</h3>' +
     '<p style="margin:-8px 0 14px; font-size:1.15rem;"><b>' + estado.numerosReservados.join(', ') + '</b></p>' +
     (tsReserva ? '<p id="infoReservaTimer" style="color:#c7cedd; font-size:0.9rem; margin:-8px 0 14px;"></p>' : '') +
     // Passo a passo visível por padrão (não escondido atrás do ícone) — o

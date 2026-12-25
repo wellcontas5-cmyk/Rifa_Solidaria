@@ -260,13 +260,57 @@ function formatarMoeda(v) {
   return 'R$ ' + Number(v).toFixed(2).replace('.', ',');
 }
 
+// Monta o payload EMV do Pix ("BR Code" / copia-e-cola) — é isso que o app
+// do banco sabe ler, não a chave em texto puro. Sem essa montagem, o QR só
+// guarda a chave como texto comum e o banco recusa com "não conseguimos ler
+// esse formato" (bug encontrado em 2026-12-25, testado no app do Nubank).
+// Campo "cidade" não é validado pelo banco contra localização real, então
+// "BRASIL" como fallback é aceito universalmente quando não configurado.
+function montarPayloadPixEstatico(chave, nomeTitular) {
+  function campo(id, valor) {
+    var tam = String(valor.length).padStart(2, '0');
+    return id + tam + valor;
+  }
+  function semAcento(s) {
+    return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  }
+  var nome = semAcento((nomeTitular || 'RIFA SOLIDARIA').toUpperCase()).replace(/[^A-Z0-9 ]/g, '').slice(0, 25).trim() || 'RIFA SOLIDARIA';
+  var merchantAccount = campo('00', 'br.gov.bcb.pix') + campo('01', chave || '');
+  var payloadSemCrc =
+    campo('00', '01') +                              // Payload Format Indicator
+    campo('26', merchantAccount) +                   // Merchant Account Info (Pix)
+    campo('52', '0000') +                             // Merchant Category Code
+    campo('53', '986') +                               // Moeda: BRL
+    campo('58', 'BR') +                                // País
+    campo('59', nome) +                                // Nome do recebedor
+    campo('60', 'BRASIL') +                            // Cidade (fallback genérico)
+    campo('62', campo('05', '***')) +                  // Txid — "***" = sem referência fixa
+    '6304';                                             // CRC16 — tamanho fixo, valor calculado abaixo
+  return payloadSemCrc + crc16Pix(payloadSemCrc);
+}
+
+// CRC16/CCITT-FALSE — algoritmo exigido pelo padrão EMV do Pix, calculado
+// sobre o payload inteiro (incluindo o "6304" que antecede o próprio CRC).
+function crc16Pix(payload) {
+  var polinomio = 0x1021;
+  var resultado = 0xFFFF;
+  for (var i = 0; i < payload.length; i++) {
+    resultado ^= (payload.charCodeAt(i) << 8);
+    for (var j = 0; j < 8; j++) {
+      resultado = (resultado & 0x8000) ? ((resultado << 1) ^ polinomio) : (resultado << 1);
+      resultado &= 0xFFFF;
+    }
+  }
+  return resultado.toString(16).toUpperCase().padStart(4, '0');
+}
+
 // QR Code gerado via API pública (api.qrserver.com) — sem lib própria no
-// bundle. A chave Pix já é exibida em texto puro e copiável nesta mesma
-// tela, então gerar o QR num serviço externo não expõe nada que a página
-// já não mostrasse. encodeURIComponent protege contra chave com caracteres
-// especiais (e-mail, telefone) quebrando a URL.
-function urlQrCodePix(chave) {
-  return 'https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=' + encodeURIComponent(chave || '');
+// bundle. O conteúdo do QR (o payload Pix) já é equivalente ao "copia e
+// cola" que qualquer app de banco aceita colar manualmente, então gerar a
+// imagem num serviço externo não expõe nada que a chave em texto puro,
+// já visível nesta mesma tela, não expusesse.
+function urlQrCodePix(chave, nomeTitular) {
+  return 'https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=' + encodeURIComponent(montarPayloadPixEstatico(chave, nomeTitular));
 }
 
 // ───────────────────────────
@@ -1061,7 +1105,7 @@ function abrirModalPix(numeroReferencia) {
     '<div class="pix-box">' +
     '<div style="text-align:center;"><b>Titular:</b> ' + escaparHtml(c.pix_nome) + '</div>' +
     '<div class="qr-pix-miniatura" id="qrPixMiniatura">' +
-    '<img id="imgQrPixPequeno" src="' + urlQrCodePix(c.pix_chave) + '" alt="QR Code da chave Pix">' +
+    '<img id="imgQrPixPequeno" src="' + urlQrCodePix(c.pix_chave, c.pix_nome) + '" alt="QR Code da chave Pix">' +
     '<span>🔍 Toque pra expandir</span>' +
     '</div>' +
     '<button class="btn btn-primario" style="width:100%;" id="btnCopiarPix">📋 Clique para copiar chave Pix</button>' +
@@ -1117,7 +1161,7 @@ function abrirModalPix(numeroReferencia) {
   });
 
   document.getElementById('qrPixMiniatura').addEventListener('click', function () {
-    document.getElementById('imgQrPixGrande').src = urlQrCodePix(c.pix_chave);
+    document.getElementById('imgQrPixGrande').src = urlQrCodePix(c.pix_chave, c.pix_nome);
     document.getElementById('overlayQrPix').classList.add('visivel');
   });
 

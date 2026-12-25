@@ -418,6 +418,12 @@ function retomarEnvioComprovante(numero) {
 async function executarCancelamentoReserva(numero) {
   var codigo = (estado.meusNumeros[numero] && estado.meusNumeros[numero].codigo) || '';
   var r = await chamarGas({ acao: 'rifaCancelarReservaPropria', numero: numero, codigo: codigo }).catch(function () { return { ok: false }; });
+  // apaga a flag ANTES de carregarGrade(): carregarGrade() já chama
+  // renderizarGrade() internamente, e se a flag ainda estivesse true nesse
+  // momento o número ficaria preso com a classe "cancelando" (esmaecido,
+  // sem clique) mesmo depois de já liberado de verdade no servidor — só
+  // sumiria no próximo render (polling de 6s), parecendo travado.
+  delete numerosCancelandoAgora[numero];
   await carregarGrade();
   renderizarBarra();
   if (!r.ok) {
@@ -436,6 +442,9 @@ var numerosCancelandoAgora = {};
 function cancelarReservaDireto(numero) {
   if (numerosCancelandoAgora[numero]) return;
   numerosCancelandoAgora[numero] = true;
+  // feedback na hora do clique — sem esperar a ida e volta ao servidor
+  // (cancelar + recarregar grade, ~1-2s) pra mostrar que o clique "pegou"
+  renderizarGrade();
   executarCancelamentoReserva(numero).finally(function () {
     delete numerosCancelandoAgora[numero];
   });
@@ -477,6 +486,10 @@ function abrirModalInfoNumero(item) {
 function statusVisual(item) {
   var vencedor = estado.config && Number(estado.config.vencedor_numero);
   if (vencedor && item.numero === vencedor) return 'vencedor';
+  // feedback imediato do clique que cancela — antes da resposta do servidor
+  // chegar (pedido em 2026-12-25: sem isso o número ficava verde parado por
+  // 1-2s, parecendo travado/sem resposta ao clique)
+  if (numerosCancelandoAgora[item.numero]) return 'cancelando';
   if (estado.selecionados.includes(item.numero)) return 'selecionado';
   // reservado por ESTE navegador: mostra verde ("Seu número"), igual à seleção
   // local — diferencia visualmente de uma reserva amarela de outra pessoa,

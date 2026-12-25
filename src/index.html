@@ -302,6 +302,10 @@
   .numero.reservado { background: var(--alerta); color: #3a2400; }
   .numero.aguardando_confirmacao { background: #a855f7; color: #fff; }
   .numero.vendido { background: var(--erro); color: #fff; }
+  /* feedback imediato no clique de cancelar — antes da resposta do servidor
+     chegar (2 chamadas em sequência: cancelar + recarregar grade, ~1-2s),
+     sem isso o número ficava verde parado e parecia travado/sem resposta */
+  .numero.cancelando { background: var(--marca); color: #06220f; outline: 3px solid #bbf7d0; opacity: 0.55; cursor: wait; pointer-events: none; }
 
   .barra-flutuante {
     position: fixed;
@@ -620,6 +624,6 @@
 
 <!-- ?v= evita que o navegador fique servindo uma versão velha do app.js do
      cache — bump este número junto do admin/index.html quando mexer no JS. -->
-<script src="app.js?v=12"></script>
+<script src="app.js?v=13"></script>
 </body>
 </html>

@@ -9,6 +9,21 @@ var estado = {
   minutosReserva: 30
 };
 
+// escapa texto vindo do comprador (nome, telefone) antes de inserir via
+// innerHTML — sem isso, alguém que reserva um número e digita um nome tipo
+// `<img src=x onerror=alert(1)>` no campo "Seu nome" do site público
+// executaria esse HTML/script dentro do NAVEGADOR DO ADMIN assim que a
+// lista de pendentes/vendidos renderizasse (achado na varredura de
+// 2026-12-25 — nenhum dos dois arquivos deste painel escapava dado nenhum
+// vindo do backend, diferente do site público que já tinha escaparHtml/
+// escaparAtributo desde o início).
+function escaparHtml(v) {
+  return (v || '').toString().replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+function escaparAtributo(v) {
+  return (v || '').toString().replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+}
+
 // mesma máscara (DD) DDDDD-DDDD do site público — ver formatarTelefone em src/app.js
 function formatarTelefone(v) {
   var d = (v || '').replace(/\D/g, '').slice(0, 11);
@@ -307,7 +322,7 @@ function montarGradeFotos(gradeId, inputId, lista) {
   (lista || []).forEach(function (item) {
     var opcao = document.createElement('div');
     opcao.className = 'opcao-foto';
-    opcao.innerHTML = '<img src="../assets/' + item.arquivo + '" alt=""><span>' + (item.rotulo || item.arquivo) + '</span>';
+    opcao.innerHTML = '<img src="../assets/' + escaparAtributo(item.arquivo) + '" alt=""><span>' + escaparHtml(item.rotulo || item.arquivo) + '</span>';
     opcao.addEventListener('click', function () {
       input.value = item.arquivo;
       input.dispatchEvent(new Event('change'));
@@ -694,15 +709,24 @@ async function carregarCampanhasArquivadas() {
     return (
       '<div class="linha-reserva">' +
       '<div>' +
-      '<b>Campanha ' + c.numeroCampanha + '</b> — "' + c.nomePasta + '"' +
+      '<b>Campanha ' + c.numeroCampanha + '</b> — "' + escaparHtml(c.nomePasta) + '"' +
       '<br><small style="color:#8a93a8;">Arquivada em ' + formatarDataSimples(c.dataArquivamento) + '</small>' +
       '</div>' +
       '<div class="acoes">' +
-      '<button class="btn btn-erro" onclick="apagarCampanhaArquivada(\'' + c.nomeAbaArquivo.replace(/'/g, "\\'") + '\', this)">Apagar esta campanha</button>' +
+      // data-attribute + listener (não onclick="...nomeAbaArquivo...") — nomeAbaArquivo
+      // é texto livre (nome de aba da planilha); o onclick antigo só escapava aspas
+      // simples, mas o atributo HTML em volta usa aspas DUPLAS — um nome de campanha
+      // com " quebraria o atributo e poderia injetar HTML/JS no próprio painel admin
+      // (achado na varredura de 2026-12-25). data-nome-aba + escaparAtributo fecha
+      // essa brecha sem mudar o comportamento.
+      '<button class="btn btn-erro" data-nome-aba="' + escaparAtributo(c.nomeAbaArquivo) + '">Apagar esta campanha</button>' +
       '</div>' +
       '</div>'
     );
   }).join('');
+  Array.prototype.forEach.call(container.querySelectorAll('button[data-nome-aba]'), function (btn) {
+    btn.addEventListener('click', function () { apagarCampanhaArquivada(btn.dataset.nomeAba, btn); });
+  });
 }
 
 async function apagarCampanhaArquivada(nomeAbaArquivo, btn) {
@@ -725,7 +749,7 @@ async function carregarTotalNumeros() {
 
 function rotuloTelefone(telefone, ehWhatsapp) {
   if (!telefone) return '(sem telefone)';
-  return telefone + (ehWhatsapp ? ' 📱 WhatsApp' : ' ☎️ não é WhatsApp');
+  return escaparHtml(telefone) + (ehWhatsapp ? ' 📱 WhatsApp' : ' ☎️ não é WhatsApp');
 }
 
 function formatarData(ts) {
@@ -761,9 +785,9 @@ async function carregarPendentes() {
     return (
       '<div class="linha-reserva">' +
       '<div>' +
-      '<b>Nº ' + res.numero + '</b> — ' + (res.nome || '(sem nome)') + ' · ' + rotuloTelefone(res.telefone, res.ehWhatsapp) +
+      '<b>Nº ' + res.numero + '</b> — ' + (res.nome ? escaparHtml(res.nome) : '(sem nome)') + ' · ' + rotuloTelefone(res.telefone, res.ehWhatsapp) +
       '<br><span class="badge ' + res.status + '">' + (temComprovante ? 'Aguardando confirmação' : 'Reservado, sem comprovante') + '</span>' +
-      (temComprovante ? ' <a class="link-comprovante" href="' + res.comprovanteUrl + '" target="_blank">Ver comprovante</a>' : '') +
+      (temComprovante ? ' <a class="link-comprovante" href="' + escaparAtributo(res.comprovanteUrl) + '" target="_blank">Ver comprovante</a>' : '') +
       '<br><small style="color:#8a93a8;">Reservado em ' + formatarData(res.tsReserva) + ateHorario +
       (res.tsComprovante ? ' · comprovante em ' + formatarData(res.tsComprovante) : '') + '</small>' +
       '</div>' +
@@ -795,8 +819,8 @@ async function carregarVendidos() {
     return (
       '<div class="linha-reserva">' +
       '<div>' +
-      '<b>Nº ' + v.numero + '</b> — ' + (v.nome || '') + ' · ' + rotuloTelefone(v.telefone, v.ehWhatsapp) +
-      (v.comprovanteUrl ? ' <a class="link-comprovante" href="' + v.comprovanteUrl + '" target="_blank">Ver comprovante</a>' : '') +
+      '<b>Nº ' + v.numero + '</b> — ' + escaparHtml(v.nome) + ' · ' + rotuloTelefone(v.telefone, v.ehWhatsapp) +
+      (v.comprovanteUrl ? ' <a class="link-comprovante" href="' + escaparAtributo(v.comprovanteUrl) + '" target="_blank">Ver comprovante</a>' : '') +
       (v.tsConfirmacao ? '<br><small style="color:#8a93a8;">Confirmado em ' + formatarData(v.tsConfirmacao) + '</small>' : '') +
       '</div>' +
       '<div class="acoes">' +

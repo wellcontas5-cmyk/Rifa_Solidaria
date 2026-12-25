@@ -952,10 +952,22 @@ async function enviarComprovante() {
   btn.disabled = true;
   btn.innerHTML = '<span class="spinner"></span> Enviando…';
 
+  // um código de posse por número (não um só pro lote inteiro): números
+  // combinados de lotes/reservas diferentes (ver numerosPendentesDoNavegador)
+  // têm codigos diferentes entre si — o backend agora exige bater o código
+  // de CADA número individualmente (achado na varredura de 2026-12-25:
+  // antes bastava saber o número, público na grade, pra mandar um
+  // comprovante falso em nome de outra pessoa).
+  var codigosPorNumero = {};
+  estado.numerosReservados.forEach(function (n) {
+    codigosPorNumero[n] = (estado.meusNumeros[n] && estado.meusNumeros[n].codigo) || '';
+  });
+
   try {
     var r = await chamarGas({
       acao: 'rifaEnviarComprovante',
       numeros: estado.numerosReservados,
+      codigos: codigosPorNumero,
       nome: nome,
       telefone: telefone,
       ehWhatsapp: ehWhatsapp,
@@ -1071,16 +1083,33 @@ document.getElementById('btnFecharLightbox').addEventListener('click', fecharLig
 // ───────────────────────────
 
 (async function iniciar() {
-  await carregarConfig();
-  if (!estado.config || (estado.config.publicado !== true && estado.config.publicado !== 'true')) return;
-  await carregarGrade();
-  renderizarBarra();
-  // atualização "em tempo real" — repolling a cada 6s
-  setInterval(carregarGrade, 6000);
-  // Config (onde mora o vencedor do sorteio, preço, etc.) só era carregada
-  // uma vez, no início — quem já estava com a página aberta de antes nunca
-  // via o card do vencedor/botão "Assistir ao sorteio" aparecerem sozinhos,
-  // precisando dar F5 manualmente (achado em 2026-12-24). Intervalo mais
-  // longo que o da grade porque muda com bem menos frequência.
-  setInterval(carregarConfig, 20000);
+  // Bug real encontrado na varredura de 2026-12-25: os dois `setInterval`
+  // só eram armados DEPOIS do primeiro carregarGrade() bem-sucedido, dentro
+  // do `if` de "publicado". Duas situações deixavam a página travada pra
+  // sempre, sem nenhum poll rodando pra se recuperar sozinha: (1) a rifa
+  // estar "fora do ar" bem no instante em que a página carrega — o `return`
+  // saía da IIFE antes de chegar nos setInterval, então mesmo depois do
+  // admin publicar, ninguém que já estava com a aba aberta via a tela
+  // trocar sozinha, só com F5 manual; (2) uma falha de rede nesse primeiro
+  // carregarConfig()/carregarGrade() (chamarGas rejeita a Promise quando o
+  // fetch falha) virava uma exceção não tratada que interrompia a IIFE no
+  // meio, antes dos setInterval também. Agora os pollings são armados
+  // sempre, logo de cara, dentro de um try/finally — tanto o "fora do ar"
+  // quanto uma rede instável se resolvem sozinhos no próximo poll (6s/20s),
+  // sem precisar de F5.
+  try {
+    await carregarConfig();
+    if (!estado.config || (estado.config.publicado !== true && estado.config.publicado !== 'true')) return;
+    await carregarGrade();
+    renderizarBarra();
+  } catch (e) {
+    // sem internet (ou instável) bem no carregamento inicial — os pollings
+    // armados no finally abaixo tentam de novo sozinhos, sem travar a página
+  } finally {
+    // atualização "em tempo real" — repolling a cada 6s
+    setInterval(carregarGrade, 6000);
+    // Config (onde mora o vencedor do sorteio, preço, etc.) — intervalo mais
+    // longo que o da grade porque muda com bem menos frequência.
+    setInterval(carregarConfig, 20000);
+  }
 })();

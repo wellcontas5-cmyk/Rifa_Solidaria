@@ -836,7 +836,18 @@ async function carregarPendentes() {
     return;
   }
 
-  container.innerHTML = r.reservas.map(function (res) {
+  // Botão "Preencher selecionados" pra quando a mesma pessoa comprou mais
+  // de um número do mesmo lote (mesmo comprovante serve pra todos) — sem
+  // isso o admin tinha que repetir o formulário inteiro, número por número,
+  // pra uma compra só (pedido em 2026-12-25).
+  var temAlgumSemComprovante = r.reservas.some(function (res) { return res.status !== 'aguardando_confirmacao'; });
+  var barraSelecao = temAlgumSemComprovante
+    ? '<div style="display:flex; align-items:center; gap:10px; margin-bottom:10px;">' +
+      '<button class="btn btn-secundario" id="btnPreencherSelecionados" disabled>✏️ Preencher selecionados (0)</button>' +
+      '</div>'
+    : '';
+
+  container.innerHTML = barraSelecao + r.reservas.map(function (res) {
     var temComprovante = res.status === 'aguardando_confirmacao';
     // só sem comprovante o prazo de 30 min corre de verdade (com comprovante
     // enviado o número já não expira mais, ver regra no backend) — por isso
@@ -848,6 +859,10 @@ async function carregarPendentes() {
       : '';
     return (
       '<div class="linha-reserva">' +
+      '<div style="display:flex; align-items:flex-start; gap:8px;">' +
+      // checkbox só nas reservas sem comprovante — "selecionar e preencher em
+      // lote" não faz sentido pra quem já enviou o comprovante (temComprovante)
+      (!temComprovante ? '<input type="checkbox" class="chk-pendente-lote" value="' + Number(res.numero) + '" style="width:auto; margin-top:3px;">' : '') +
       '<div>' +
       '<b>Nº ' + res.numero + '</b> — ' + (res.nome ? escaparHtml(res.nome) : '(sem nome)') + ' · ' + rotuloTelefone(res.telefone, res.ehWhatsapp) +
       '<br><span class="badge ' + escaparAtributo(res.status) + '">' + (temComprovante ? 'Aguardando confirmação' : 'Reservado, sem comprovante') + '</span>' +
@@ -855,16 +870,32 @@ async function carregarPendentes() {
       '<br><small style="color:#8a93a8;">Reservado em ' + formatarData(res.tsReserva) + ateHorario +
       (res.tsComprovante ? ' · comprovante em ' + formatarData(res.tsComprovante) : '') + '</small>' +
       '</div>' +
+      '</div>' +
       '<div class="acoes">' +
       (temComprovante ? '<button class="btn btn-primario" onclick="confirmarPagamento(' + Number(res.numero) + ', this)">Confirmar</button>' : '') +
       // só faz sentido preencher por conta do comprador enquanto ainda falta
       // o comprovante — quem já enviou (temComprovante) não precisa disso
-      (!temComprovante ? '<button class="btn btn-secundario" title="Preencher nome/telefone/comprovante por conta do comprador" onclick="abrirFormularioComprovanteAdmin(' + Number(res.numero) + ')">✏️</button>' : '') +
+      (!temComprovante ? '<button class="btn btn-secundario" title="Preencher nome/telefone/comprovante por conta do comprador" onclick="abrirFormularioComprovanteAdmin([' + Number(res.numero) + '])">✏️</button>' : '') +
       '<button class="btn btn-erro" onclick="cancelarReserva(' + Number(res.numero) + ', false, this)">Cancelar</button>' +
       '</div>' +
       '</div>'
     );
   }).join('');
+
+  if (temAlgumSemComprovante) {
+    var checkboxes = Array.prototype.slice.call(document.querySelectorAll('.chk-pendente-lote'));
+    var btnLote = document.getElementById('btnPreencherSelecionados');
+    function atualizarBotaoLote() {
+      var marcados = checkboxes.filter(function (c) { return c.checked; });
+      btnLote.disabled = marcados.length === 0;
+      btnLote.textContent = '✏️ Preencher selecionados (' + marcados.length + ')';
+    }
+    checkboxes.forEach(function (c) { c.addEventListener('change', atualizarBotaoLote); });
+    btnLote.addEventListener('click', function () {
+      var numeros = checkboxes.filter(function (c) { return c.checked; }).map(function (c) { return Number(c.value); });
+      if (numeros.length) abrirFormularioComprovanteAdmin(numeros);
+    });
+  }
 }
 
 async function carregarVendidos() {
@@ -919,13 +950,18 @@ async function reverterConfirmacao(numero, btn) {
 // "Confirmar" de sempre. A pessoa não é avisada nesse fluxo (não tem como
 // notificar o aparelho dela a partir daqui) — é uma limitação aceita, não
 // um bug: o admin está completando manualmente o que ela já pagou.
-function abrirFormularioComprovanteAdmin(numero) {
+function abrirFormularioComprovanteAdmin(numeros) {
+  var listaNumeros = numeros.join(', ');
+  var tituloNumeros = numeros.length === 1 ? 'nº ' + numeros[0] : 'nºs ' + listaNumeros;
   return new Promise(function (resolve) {
     var overlay = document.createElement('div');
     overlay.style.cssText = 'position:fixed; inset:0; background:rgba(5,8,16,0.88); z-index:9999; display:flex; align-items:center; justify-content:center; padding:20px; overflow-y:auto;';
     overlay.innerHTML =
       '<div style="background:var(--card); border:1px solid var(--borda); border-radius:14px; padding:24px; max-width:420px; width:100%; margin:auto;">' +
-      '<h3 style="margin-top:0; color:var(--marca);">✏️ Preencher nº ' + numero + '</h3>' +
+      '<h3 style="margin-top:0; color:var(--marca);">✏️ Preencher ' + escaparHtml(tituloNumeros) + '</h3>' +
+      (numeros.length > 1
+        ? '<p style="margin:0 0 10px; color:var(--marca); font-size:0.85rem;">Mesmo nome, telefone e comprovante serão gravados nos ' + numeros.length + ' números selecionados — use quando é a mesma compra.</p>'
+        : '') +
       '<p style="margin:0 0 14px; color:#8a93a8; font-size:0.85rem;">Use quando a pessoa já mandou o comprovante direto pra você (WhatsApp, etc.) mas não conseguiu terminar sozinha no site. Ela NÃO será avisada por aqui — é só pra você registrar o que ela já pagou.</p>' +
       '<label style="display:block; margin-bottom:4px; color:var(--texto); font-size:0.85rem;">Nome do comprador</label>' +
       '<input type="text" id="formCompNome" placeholder="Nome completo" style="width:100%; padding:10px 12px; border-radius:8px; border:1px solid var(--borda); background:var(--card-2); color:var(--texto); font-family:inherit; font-size:inherit; box-sizing:border-box; margin-bottom:12px;">' +
@@ -1003,7 +1039,7 @@ function abrirFormularioComprovanteAdmin(numero) {
       try {
         var r = await chamarGas({
           acao: 'rifaAdminPreencherComprovante',
-          numero: numero,
+          numeros: numeros,
           nome: nome,
           telefone: telefone,
           ehWhatsapp: document.getElementById('formCompWhatsapp').checked,

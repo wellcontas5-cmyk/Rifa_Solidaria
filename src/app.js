@@ -901,7 +901,7 @@ function abrirModalPix(numeroReferencia) {
     '</label>' +
     '<label style="display:flex; align-items:center; gap:8px; margin-top:6px; cursor:pointer;">' +
     '<input type="checkbox" id="campoNomePublicoPix" ' + (estado.nomePublicoComprador !== false ? 'checked' : '') + ' style="width:auto; margin:0;"> ' +
-    'Autorizo meu nome a aparecer' +
+    'Nome visível' +
     '</label>' +
     '<p>Pague <b>' + formatarMoeda(valor) + '</b> via Pix e envie o comprovante abaixo:</p>' +
     '<div class="pix-box">' +

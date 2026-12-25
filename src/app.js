@@ -344,8 +344,17 @@ function renderizarGrade() {
   grade.innerHTML = '';
   estado.grade.forEach(function (item) {
     var btn = document.createElement('button');
-    btn.className = 'numero ' + statusVisual(item);
-    btn.textContent = item.numero;
+    var status = statusVisual(item);
+    btn.className = 'numero ' + status;
+    // "cancelando": troca o número pelo spinner giratório — deixa claro que
+    // esse clique específico está em processo de liberação (pedido em
+    // 2026-12-25, depois do usuário notar que o verde-escuro sozinho não
+    // deixava óbvio que algo estava acontecendo, só que tinha mudado de cor)
+    if (status === 'cancelando') {
+      btn.innerHTML = '<span class="spinner" style="width:16px; height:16px; margin:0;"></span>';
+    } else {
+      btn.textContent = item.numero;
+    }
     // nunca desabilita: disponível seleciona, já selecionado deseleciona,
     // qualquer outro estado abre um popup mostrando de quem é (só o nome)
     btn.addEventListener('click', function () { tratarCliqueNumero(item.numero); });

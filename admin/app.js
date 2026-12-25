@@ -134,10 +134,18 @@ function esconderEsperaTela() {
 // destrói o botão (ex.: a lista é recarregada e o botão nem existe mais),
 // caso em que restaurar um botão que já sumiu do DOM não tem efeito nenhum
 // e é inofensivo.
-async function comSpinner(btn, textoCarregando, fn) {
-  mostrarEsperaTela(textoCarregando);
+// `semTelaCheia=true` pula o overlay que cobre a tela toda — só o próprio
+// botão fica com spinner, travado. Usado nas ações de autorizar/reverter/
+// recusar número (pedido em 2026-12-24): o admin pode ter vários números
+// pendentes pra aprovar de uma vez e o overlay cheio obrigava esperar um
+// terminar pra clicar no próximo. Sem o overlay, cada botão trava só o
+// próprio clique duplo (disabled) e os outros continuam livres — dá pra
+// clicar em "Confirmar" de 5 números em sequência rápida, cada um rodando
+// em paralelo.
+async function comSpinner(btn, textoCarregando, fn, semTelaCheia) {
+  if (!semTelaCheia) mostrarEsperaTela(textoCarregando);
   if (!btn) {
-    try { return await fn(); } finally { esconderEsperaTela(); }
+    try { return await fn(); } finally { if (!semTelaCheia) esconderEsperaTela(); }
   }
   var original = btn.innerHTML;
   btn.disabled = true;
@@ -147,7 +155,7 @@ async function comSpinner(btn, textoCarregando, fn) {
   } finally {
     btn.disabled = false;
     btn.innerHTML = original;
-    esconderEsperaTela();
+    if (!semTelaCheia) esconderEsperaTela();
   }
 }
 
@@ -808,7 +816,7 @@ async function reverterConfirmacao(numero, btn) {
     var r = await chamarGas({ acao: 'rifaAdminReverterConfirmacao', numero: numero, pin: pin });
     if (!r.ok) { alert(r.erro || 'Erro ao reverter.'); return; }
     carregarTudo();
-  });
+  }, true);
 }
 
 async function confirmarPagamento(numero, btn) {
@@ -817,7 +825,7 @@ async function confirmarPagamento(numero, btn) {
     var r = await chamarGas({ acao: 'rifaAdminConfirmarPagamento', numero: numero });
     if (!r.ok) { alert(r.erro || 'Erro ao confirmar.'); return; }
     carregarTudo();
-  });
+  }, true);
 }
 
 // ehVendido=true quando chamado a partir da lista de vendidos ("Recusar") —
@@ -837,7 +845,7 @@ async function cancelarReserva(numero, ehVendido, btn) {
     var r = await chamarGas({ acao: 'rifaAdminCancelarReserva', numero: numero, pin: pin });
     if (!r.ok) { alert(r.erro || 'Erro ao cancelar.'); return; }
     carregarTudo();
-  });
+  }, true);
 }
 
 document.getElementById('btnAdicionarBloco').addEventListener('click', async function () {

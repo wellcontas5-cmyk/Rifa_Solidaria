@@ -759,16 +759,23 @@ function abrirModalPix(numeroReferencia) {
   var tsReserva = primeiro.tsReserva;
   var minutosPrazo = c.tempo_reserva_minutos || 30;
 
-  // o botão "cancelar e escolher outro" só aparece se ESTE navegador tem o
-  // código do número que está sendo exibido (`numeroReferencia`) — não do
-  // lote inteiro, já que agora o cancelamento afeta só esse número (ver
-  // cancelarReservaEEscolherOutro). Sem o código, oferecer "cancelar" pra
-  // uma reserva que não é deste navegador é confuso: o backend recusa certo
-  // (testado), mas mostrar a opção parece uma falha mesmo não sendo. Reabrir
-  // pra PAGAR continua liberado pra qualquer navegador (ver comentário de
-  // retomarEnvioComprovante) — só o cancelamento é que exige ser o dono.
-  var numeroDoCard = numeroReferencia || estado.numerosReservados[0];
-  var souDono = !!(estado.meusNumeros[numeroDoCard] && estado.meusNumeros[numeroDoCard].codigo);
+  // Um link "Cancelar" POR NÚMERO deste card — não só um, já que o card pode
+  // juntar vários números de lotes diferentes (ver numerosPendentesDoNavegador)
+  // e cada um se cancela separadamente (cancelarReservaEEscolherOutro nunca
+  // mexe no lote inteiro). Corrigido em 2026-12-25: antes só existia um
+  // link ("Cancelar número X", o de referência), e um card combinando 3
+  // números só deixava cancelar 1 deles por aqui — os outros 2 ficavam sem
+  // nenhum jeito de cancelar enquanto o card estivesse aberto (só fechando
+  // e clicando no número verde na grade por trás).
+  // Só aparece link pros números cujo código ESTE navegador tem — sem o
+  // código, oferecer "cancelar" pra uma reserva que não é deste navegador é
+  // confuso: o backend recusa certo (testado), mas mostrar a opção parece
+  // uma falha mesmo não sendo. Reabrir pra PAGAR continua liberado pra
+  // qualquer navegador (ver comentário de retomarEnvioComprovante) — só o
+  // cancelamento é que exige ser o dono.
+  var numerosCancelaveis = estado.numerosReservados.filter(function (n) {
+    return !!(estado.meusNumeros[n] && estado.meusNumeros[n].codigo);
+  });
 
   document.getElementById('modalConteudo').innerHTML =
     '<h3>Número(s) reservado(s) ✅</h3>' +
@@ -820,11 +827,11 @@ function abrirModalPix(numeroReferencia) {
     '<button class="btn btn-secundario" id="btnFecharDepois">Enviar depois</button>' +
     '<button class="btn btn-primario" id="btnEnviarComprovante" disabled>Enviar comprovante</button>' +
     '</div>' +
-    (souDono ?
-      '<div style="text-align:center; margin-top:10px;">' +
-      '<button type="button" id="btnCancelarReservaPropria" style="background:none; border:none; color:#f87171; text-decoration:underline; cursor:pointer; font-size:0.85rem; padding:4px;">' +
-      'Cancelar número ' + numeroDoCard +
-      '</button>' +
+    (numerosCancelaveis.length > 0 ?
+      '<div style="text-align:center; margin-top:10px; display:flex; flex-wrap:wrap; gap:4px 10px; justify-content:center;">' +
+      numerosCancelaveis.map(function (n) {
+        return '<button type="button" class="btnCancelarNumero" data-numero="' + n + '" style="background:none; border:none; color:#f87171; text-decoration:underline; cursor:pointer; font-size:0.85rem; padding:4px;">Cancelar número ' + n + '</button>';
+      }).join('') +
       '</div>'
     : '');
 
@@ -885,11 +892,11 @@ function abrirModalPix(numeroReferencia) {
     carregarGrade();
   });
   document.getElementById('btnEnviarComprovante').addEventListener('click', enviarComprovante);
-  if (souDono) {
-    document.getElementById('btnCancelarReservaPropria').addEventListener('click', function () {
-      cancelarReservaEEscolherOutro(numeroDoCard);
+  Array.prototype.forEach.call(document.querySelectorAll('.btnCancelarNumero'), function (botao) {
+    botao.addEventListener('click', function () {
+      cancelarReservaEEscolherOutro(Number(botao.dataset.numero));
     });
-  }
+  });
   // reflete o estado inicial do botão quando nome/telefone já vêm preenchidos
   // de estado.nomeComprador/telefoneComprador (reabrindo uma reserva) — sem
   // isso o botão fica desabilitado até a pessoa digitar algo, mesmo com os
@@ -915,9 +922,14 @@ function abrirModalPix(numeroReferencia) {
 async function cancelarReservaEEscolherOutro(numero) {
   if (!confirm('Cancelar a reserva do número ' + numero + ' e deixá-lo livre pra escolher outro?')) return;
 
-  var btn = document.getElementById('btnCancelarReservaPropria');
-  btn.disabled = true;
-  btn.innerHTML = '<span class="spinner"></span> Cancelando…';
+  // agora pode haver mais de um botão "Cancelar número X" no mesmo card (um
+  // por número cancelável) — pega o certo pelo data-numero, não mais um id
+  // fixo único (ver comentário acima de numerosCancelaveis, em abrirModalPix)
+  var btn = document.querySelector('.btnCancelarNumero[data-numero="' + numero + '"]');
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner"></span> Cancelando…';
+  }
 
   fecharModal();
   estado.numerosReservados = estado.numerosReservados.filter(function (n) { return n !== numero; });

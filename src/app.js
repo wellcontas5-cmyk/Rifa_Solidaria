@@ -905,7 +905,7 @@ function abrirModalPix(numeroReferencia) {
     '</label>' +
     '<p>Pague <b>' + formatarMoeda(valor) + '</b> via Pix e envie o comprovante abaixo:</p>' +
     '<div class="pix-box">' +
-    '<div><b>Titular:</b> ' + escaparHtml(c.pix_nome) + '</div>' +
+    '<div style="text-align:center;"><b>Titular:</b> ' + escaparHtml(c.pix_nome) + '</div>' +
     '<button class="btn btn-secundario" id="btnCopiarPix">Copiar chave Pix</button>' +
     '</div>' +
     '<label style="margin-top:18px; display:block;">Comprovante do pagamento</label>' +

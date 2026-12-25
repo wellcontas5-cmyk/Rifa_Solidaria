@@ -153,7 +153,16 @@ async function carregarGrade() {
   limparMeusNumerosObsoletos();
   renderizarGrade();
   renderizarSelo();
-  renderizarResumoPendente();
+  // renderizarBarra() já chama renderizarResumoPendente() por dentro — e
+  // também recalcula a contagem/total da barra flutuante a partir do que
+  // sobrou em meusNumeros. Sem isso aqui, a barra só se atualizava quando
+  // uma ação do próprio usuário chamava renderizarBarra() na mão — uma
+  // reserva que expira sozinha no servidor (30 min) ou um cancelamento em
+  // lote (cancelarVariosNumeros, que não chamava renderizarBarra()) deixava
+  // a barra flutuante com contagem/total desatualizados até a pessoa clicar
+  // em algo. Como carregarGrade() roda a cada 6s (ver iniciar()), isso
+  // também corrige sozinho qualquer barra que ficou pra trás.
+  renderizarBarra();
 }
 
 function renderizarCabecalho() {

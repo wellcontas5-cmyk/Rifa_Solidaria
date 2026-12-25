@@ -586,7 +586,18 @@ document.getElementById('cfgContatoWhatsapp').addEventListener('input', function
 document.getElementById('btnReiniciarCampanha').addEventListener('click', async function () {
   var avisoEl = document.getElementById('avisoReiniciar');
   avisoEl.textContent = '';
-  var quantidade = parseInt(document.getElementById('reiniciarQuantidade').value, 10) || 100;
+  var campoQuantidade = document.getElementById('reiniciarQuantidade').value.trim();
+  // antes, qualquer valor inválido (0, negativo, texto) virava silenciosamente
+  // 100 pelo `|| 100` — o admin podia digitar errado e reiniciar com uma
+  // quantidade que não pediu, sem nenhum aviso (achado na varredura de
+  // 2026-12-25). Vazio continua caindo no padrão de 100; valor digitado e
+  // inválido agora é rejeitado com uma mensagem clara.
+  var quantidade = campoQuantidade ? parseInt(campoQuantidade, 10) : 100;
+  if (!quantidade || quantidade < 1 || quantidade > 100000) {
+    avisoEl.style.color = '#fca5a5';
+    avisoEl.textContent = 'Digite uma quantidade inicial válida (maior que 0).';
+    return;
+  }
   var pin = document.getElementById('reiniciarPin').value.trim();
 
   if (!pin) { avisoEl.style.color = '#fca5a5'; avisoEl.textContent = 'Digite seu PIN atual pra confirmar.'; return; }
@@ -634,7 +645,15 @@ document.getElementById('btnReiniciarCampanha').addEventListener('click', async 
 document.getElementById('btnApagarTudo').addEventListener('click', async function () {
   var avisoEl = document.getElementById('avisoApagarTudo');
   avisoEl.textContent = '';
-  var quantidade = parseInt(document.getElementById('apagarQuantidade').value, 10) || 100;
+  var campoQuantidadeApagar = document.getElementById('apagarQuantidade').value.trim();
+  // mesmo problema do "Reiniciar campanha" acima: valor inválido não pode
+  // virar 100 em silêncio numa ação deste tamanho.
+  var quantidade = campoQuantidadeApagar ? parseInt(campoQuantidadeApagar, 10) : 100;
+  if (!quantidade || quantidade < 1 || quantidade > 100000) {
+    avisoEl.style.color = '#fca5a5';
+    avisoEl.textContent = 'Digite uma quantidade inicial válida (maior que 0).';
+    return;
+  }
   var pin = document.getElementById('apagarPin').value.trim();
 
   if (!pin) { avisoEl.style.color = '#fca5a5'; avisoEl.textContent = 'Digite seu PIN atual pra confirmar.'; return; }
@@ -752,6 +771,15 @@ function rotuloTelefone(telefone, ehWhatsapp) {
   return escaparHtml(telefone) + (ehWhatsapp ? ' 📱 WhatsApp' : ' ☎️ não é WhatsApp');
 }
 
+// só deixa virar link clicável (href) se for http(s) de verdade — sem isso,
+// um comprovanteUrl que viesse como "javascript:..." (nunca deveria vir do
+// Drive, mas nada no front garantia isso) executaria código ao ser clicado
+// no navegador do admin. Com isso, qualquer coisa que não comece com
+// http(s) aparece como texto puro em vez de link.
+function linkComprovanteSeguro(url) {
+  return typeof url === 'string' && /^https?:\/\//i.test(url) ? url : '';
+}
+
 function formatarData(ts) {
   if (!ts) return '';
   var d = new Date(ts);
@@ -786,14 +814,14 @@ async function carregarPendentes() {
       '<div class="linha-reserva">' +
       '<div>' +
       '<b>Nº ' + res.numero + '</b> — ' + (res.nome ? escaparHtml(res.nome) : '(sem nome)') + ' · ' + rotuloTelefone(res.telefone, res.ehWhatsapp) +
-      '<br><span class="badge ' + res.status + '">' + (temComprovante ? 'Aguardando confirmação' : 'Reservado, sem comprovante') + '</span>' +
-      (temComprovante ? ' <a class="link-comprovante" href="' + escaparAtributo(res.comprovanteUrl) + '" target="_blank">Ver comprovante</a>' : '') +
+      '<br><span class="badge ' + escaparAtributo(res.status) + '">' + (temComprovante ? 'Aguardando confirmação' : 'Reservado, sem comprovante') + '</span>' +
+      (temComprovante && linkComprovanteSeguro(res.comprovanteUrl) ? ' <a class="link-comprovante" href="' + escaparAtributo(linkComprovanteSeguro(res.comprovanteUrl)) + '" target="_blank" rel="noopener">Ver comprovante</a>' : '') +
       '<br><small style="color:#8a93a8;">Reservado em ' + formatarData(res.tsReserva) + ateHorario +
       (res.tsComprovante ? ' · comprovante em ' + formatarData(res.tsComprovante) : '') + '</small>' +
       '</div>' +
       '<div class="acoes">' +
-      (temComprovante ? '<button class="btn btn-primario" onclick="confirmarPagamento(' + res.numero + ', this)">Confirmar</button>' : '') +
-      '<button class="btn btn-erro" onclick="cancelarReserva(' + res.numero + ', false, this)">Cancelar</button>' +
+      (temComprovante ? '<button class="btn btn-primario" onclick="confirmarPagamento(' + Number(res.numero) + ', this)">Confirmar</button>' : '') +
+      '<button class="btn btn-erro" onclick="cancelarReserva(' + Number(res.numero) + ', false, this)">Cancelar</button>' +
       '</div>' +
       '</div>'
     );
@@ -820,12 +848,12 @@ async function carregarVendidos() {
       '<div class="linha-reserva">' +
       '<div>' +
       '<b>Nº ' + v.numero + '</b> — ' + escaparHtml(v.nome) + ' · ' + rotuloTelefone(v.telefone, v.ehWhatsapp) +
-      (v.comprovanteUrl ? ' <a class="link-comprovante" href="' + escaparAtributo(v.comprovanteUrl) + '" target="_blank">Ver comprovante</a>' : '') +
+      (linkComprovanteSeguro(v.comprovanteUrl) ? ' <a class="link-comprovante" href="' + escaparAtributo(linkComprovanteSeguro(v.comprovanteUrl)) + '" target="_blank" rel="noopener">Ver comprovante</a>' : '') +
       (v.tsConfirmacao ? '<br><small style="color:#8a93a8;">Confirmado em ' + formatarData(v.tsConfirmacao) + '</small>' : '') +
       '</div>' +
       '<div class="acoes">' +
-      '<button class="btn btn-secundario" onclick="reverterConfirmacao(' + v.numero + ', this)">Reverter</button>' +
-      '<button class="btn btn-erro" onclick="cancelarReserva(' + v.numero + ', true, this)">Recusar</button>' +
+      '<button class="btn btn-secundario" onclick="reverterConfirmacao(' + Number(v.numero) + ', this)">Reverter</button>' +
+      '<button class="btn btn-erro" onclick="cancelarReserva(' + Number(v.numero) + ', true, this)">Recusar</button>' +
       '</div>' +
       '</div>'
     );

@@ -417,9 +417,20 @@ async function salvarConfig(automatico) {
     } else {
       estado.valorNumero = Number(payload.valor_numero) || estado.valorNumero;
       avisoEl.style.color = '#22c55e';
-      avisoEl.textContent = automatico
-        ? 'Salvo como rascunho ✓'
-        : 'Salvo como rascunho! Clique em "Publicar" pra refletir na página pública.';
+      // Com a rifa já no ar, salvar já republica sozinho (ver
+      // rifaAdminAtualizarConfig no backend) — só precisa do clique manual
+      // em "Publicar" na primeira vez ou depois de "Tirar do ar".
+      if (r.republicado) {
+        estado.publicadoEm = r.publicadoEm || estado.publicadoEm;
+        atualizarStatusPublicacao();
+        avisoEl.textContent = automatico
+          ? 'Salvo e já no ar ✓'
+          : 'Salvo e já reflete na página pública — a rifa está no ar.';
+      } else {
+        avisoEl.textContent = automatico
+          ? 'Salvo como rascunho ✓'
+          : 'Salvo como rascunho! Clique em "Publicar" pra colocar no ar.';
+      }
     }
   } catch (e) {
     avisoEl.style.color = '#fca5a5';

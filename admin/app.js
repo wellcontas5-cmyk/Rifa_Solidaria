@@ -53,6 +53,44 @@ function pedirPin(mensagem) {
   });
 }
 
+// Mesmo padrão de modal do pedirPin, mas pra confirmação digitada de texto
+// (não é segredo, não mascara) — usado só em "Apagar tudo" pra exigir
+// digitar a palavra "APAGAR" antes de seguir. Antes isso usava o prompt()
+// nativo do navegador, que fica sem rótulo nenhum junto do campo de PIN
+// mascarado logo acima — achado em 2026-12-24: o admin confundiu os dois e
+// digitou o próprio PIN ali, que ficou visível em texto puro na tela (o
+// prompt() nativo não tem como mascarar). Este modal deixa claro, com texto
+// e placeholder, que é a palavra "APAGAR" que se espera ali, não o PIN.
+function pedirConfirmacaoTexto(mensagem, placeholder) {
+  return new Promise(function (resolve) {
+    var overlay = document.createElement('div');
+    overlay.style.cssText = 'position:fixed; inset:0; background:rgba(5,8,16,0.88); z-index:9999; display:flex; align-items:center; justify-content:center; padding:20px;';
+    overlay.innerHTML =
+      '<div style="background:var(--card); border:1px solid var(--erro); border-radius:14px; padding:24px; max-width:380px; width:100%;">' +
+      '<p style="margin:0 0 14px; color:var(--texto);">' + mensagem + '</p>' +
+      '<input type="text" id="pedirTextoInput" autocomplete="off" autofocus placeholder="' + placeholder + '" style="width:100%; padding:10px 12px; border-radius:8px; border:1px solid var(--borda); background:var(--card-2); color:var(--texto); font-family:inherit; font-size:inherit; box-sizing:border-box;">' +
+      '<div style="display:flex; gap:8px; margin-top:16px; justify-content:flex-end;">' +
+      '<button class="btn btn-secundario" id="pedirTextoCancelar">Cancelar</button>' +
+      '<button class="btn btn-erro" id="pedirTextoOk">Confirmar</button>' +
+      '</div>' +
+      '</div>';
+    document.body.appendChild(overlay);
+    var input = document.getElementById('pedirTextoInput');
+    input.focus();
+
+    function finalizar(valor) {
+      overlay.remove();
+      resolve(valor);
+    }
+    document.getElementById('pedirTextoOk').addEventListener('click', function () { finalizar(input.value.trim() || null); });
+    document.getElementById('pedirTextoCancelar').addEventListener('click', function () { finalizar(null); });
+    input.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Enter') finalizar(input.value.trim() || null);
+      if (ev.key === 'Escape') finalizar(null);
+    });
+  });
+}
+
 async function chamarGas(payload) {
   payload.adminToken = estado.adminToken;
   var resp = await fetch(URL_GAS, { method: 'POST', body: JSON.stringify(payload), redirect: 'follow' });
@@ -563,7 +601,7 @@ document.getElementById('btnApagarTudo').addEventListener('click', async functio
   )) return;
   // segunda confirmação, digitada — uma ação desse tamanho não devia acontecer
   // só com dois cliques em sequência (confirm() é fácil de clicar sem ler)
-  var digitado = prompt('Pra confirmar de vez, digite APAGAR (em maiúsculas):');
+  var digitado = await pedirConfirmacaoTexto('Pra confirmar de vez, digite a palavra <b>APAGAR</b> (em maiúsculas) — isso não é o PIN:', 'Ex.: APAGAR');
   if (digitado !== 'APAGAR') {
     avisoEl.style.color = '#fca5a5';
     avisoEl.textContent = 'Cancelado — nada foi apagado.';

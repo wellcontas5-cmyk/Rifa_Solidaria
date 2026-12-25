@@ -366,32 +366,19 @@ function tratarCliqueNumero(numero) {
   if (item.status === 'disponivel' || estado.selecionados.includes(numero)) {
     alternarSelecao(numero);
   } else if (item.status === 'reservado' && estado.meusNumeros[numero]) {
-    // só reabre o card de pagamento quando o número reservado é deste
-    // navegador (verde/"Seu número") — reservado por OUTRA pessoa (amarelo)
-    // vira só consulta informativa, igual aguardando_confirmacao/vendido,
-    // nunca abre formulário de nome/telefone/comprovante de alguém que não
-    // tem nada a ver com essa reserva.
-    retomarEnvioComprovante(numero);
+    // número já reservado por ESTE navegador (verde/"Seu número"): o clique
+    // "desmarca" cancelando a reserva na hora — igual desistir de uma
+    // cadeira de cinema que você mudou de ideia, sem abrir card nenhum
+    // (pedido em 2026-12-24: marcar/desmarcar direto no clique, tanto pra
+    // número recém-selecionado quanto pra já reservado). Reservado por
+    // OUTRA pessoa (amarelo) vira só consulta informativa, igual
+    // aguardando_confirmacao/vendido, nunca cancela reserva alheia.
+    cancelarReservaDireto(numero);
   } else {
     abrirModalInfoNumero(item);
   }
 }
 
-// clicou no PRÓPRIO número ainda "reservado" (amarelo pra todo mundo, verde
-// só pra este navegador) — reabre direto o passo 2 (Pix + comprovante) pra
-// preencher nome/telefone e enviar o comprovante.
-//
-// Trata SEMPRE só esse número sozinho — mesmo que este navegador tenha
-// outro número pendente de um lote diferente, reservado em outro momento.
-// Antes juntava todos os números pendentes do navegador no mesmo card
-// (`meusPendentes`), o que gerava confusão real: números reservados em
-// horários diferentes apareciam somados num card só, com um valor total
-// que misturava os dois e um prazo que só valia pra um deles de verdade.
-// Cada reserva — mesmo do mesmo navegador — é tratada separada daqui pra
-// frente; só ficam juntas no mesmo card quando foram reservadas JUNTAS,
-// no mesmo clique (ver `confirmarReserva`, que reserva `estado.selecionados`
-// de uma vez só — aí sim é uma reserva única de verdade, com o mesmo
-// horário pros dois).
 // Todos os números que ESTE navegador ainda tem pendentes (reservados, sem
 // comprovante confirmado ainda) — de qualquer lote, reservados juntos ou em
 // cliques separados, mesmo minutos/horas depois. É a base do "vai somando
@@ -420,6 +407,38 @@ function retomarEnvioComprovante(numero) {
   estado.ehWhatsappComprador = dados.ehWhatsapp;
   estado.arquivoBase64 = null;
   abrirModalPix(numero);
+}
+
+// Chama o backend pra cancelar UM número reservado por este navegador, sem
+// abrir nenhum card/modal e sem `confirm()` — pedido em 2026-12-24 pra ser
+// um toggle rápido (clique marca/desmarca), igual ao clique num número ainda
+// disponível. Compartilhada com `cancelarReservaEEscolherOutro` (o link
+// "cancelar" de dentro do card de Pix, que ainda pede confirmação e fecha o
+// modal — contextos diferentes, mesma chamada ao servidor por baixo).
+async function executarCancelamentoReserva(numero) {
+  var codigo = (estado.meusNumeros[numero] && estado.meusNumeros[numero].codigo) || '';
+  var r = await chamarGas({ acao: 'rifaCancelarReservaPropria', numero: numero, codigo: codigo }).catch(function () { return { ok: false }; });
+  await carregarGrade();
+  renderizarBarra();
+  if (!r.ok) {
+    alert(
+      'Não foi possível cancelar o número ' + numero + '. ' +
+      'Isso acontece quando a reserva já não é mais deste navegador (ex.: foi feita noutro aparelho) ' +
+      'ou já passou da fase de reserva. O número continua como estava — fale com quem organiza a rifa se precisar de ajuda.'
+    );
+  }
+  return r.ok;
+}
+
+// evita cancelamento duplicado se a pessoa clicar várias vezes rápido no
+// mesmo número enquanto a chamada ao servidor ainda está em andamento
+var numerosCancelandoAgora = {};
+function cancelarReservaDireto(numero) {
+  if (numerosCancelandoAgora[numero]) return;
+  numerosCancelandoAgora[numero] = true;
+  executarCancelamentoReserva(numero).finally(function () {
+    delete numerosCancelandoAgora[numero];
+  });
 }
 
 function abrirModalInfoNumero(item) {
@@ -476,9 +495,15 @@ function alternarSelecao(numero) {
   renderizarBarra();
 }
 
+// A barra flutuante soma pendentes (já reservados de verdade, sobrevivem a
+// um refresh) + selecionados agora (ainda soltos) num total só — pedido em
+// 2026-12-24, pra ela continuar visível e com "Limpar"/"Continuar" mesmo
+// depois de recarregar a página com números já reservados. "Limpar" só
+// mexe em `estado.selecionados` (não cancela reserva nenhuma — pra isso é
+// clicar no próprio número verde, que desmarca cancelando na hora).
 function renderizarBarra() {
   var barra = document.getElementById('barraFlutuante');
-  var qtd = estado.selecionados.length;
+  var qtd = numerosPendentesDoNavegador().length + estado.selecionados.length;
   document.getElementById('qtdSelecionada').textContent = qtd;
   var valor = (estado.config && estado.config.valor_numero) || 15;
   document.getElementById('totalSelecionado').textContent = formatarMoeda(qtd * valor);
@@ -505,13 +530,30 @@ function renderizarResumoPendente() {
     : qtdTotal + ' números — <b>' + formatarMoeda(qtdTotal * valor) + '</b>';
 }
 
+// Só limpa o que ainda está solto (clicado agora, sem reserva no servidor
+// ainda) — nunca cancela reserva real nenhuma, mesmo que ela apareça junto
+// na mesma barra. Pra desistir de um número já reservado é só clicar nele
+// (ver `cancelarReservaDireto`), um de cada vez (pedido em 2026-12-24).
 document.getElementById('btnLimpar').addEventListener('click', function () {
   estado.selecionados = [];
   renderizarGrade();
   renderizarBarra();
 });
 
-document.getElementById('btnContinuar').addEventListener('click', abrirModalDados);
+// "Continuar" é o único jeito de abrir o card de pagamento a partir da
+// barra — reúne os recém-selecionados (reservando-os agora) com o que já
+// estava pendente de antes. Se não há nada novo selecionado (só reservas
+// de um lote anterior, sobreviventes de um refresh, por exemplo), pula
+// direto pro card de pagamento combinado, sem tentar reservar uma lista
+// vazia (pedido em 2026-12-24).
+document.getElementById('btnContinuar').addEventListener('click', function () {
+  if (estado.selecionados.length > 0) {
+    abrirModalDados();
+    return;
+  }
+  var pendentes = numerosPendentesDoNavegador();
+  if (pendentes.length > 0) retomarEnvioComprovante(pendentes[0]);
+});
 
 // ───────────────────────────
 // MODAL — passo 1: nome/telefone + reservar
@@ -818,20 +860,9 @@ async function cancelarReservaEEscolherOutro(numero) {
   btn.disabled = true;
   btn.innerHTML = '<span class="spinner"></span> Cancelando…';
 
-  var codigo = (estado.meusNumeros[numero] && estado.meusNumeros[numero].codigo) || '';
-  var r = await chamarGas({ acao: 'rifaCancelarReservaPropria', numero: numero, codigo: codigo }).catch(function () { return { ok: false }; });
-
   fecharModal();
   estado.numerosReservados = estado.numerosReservados.filter(function (n) { return n !== numero; });
-  await carregarGrade();
-  if (!r.ok) {
-    alert(
-      'Não foi possível cancelar o número ' + numero + '. ' +
-      'Isso acontece quando a reserva já não é mais deste navegador (ex.: foi feita noutro aparelho) ' +
-      'ou já passou da fase de reserva. O número continua como estava — fale com quem organiza a rifa se precisar de ajuda.'
-    );
-  }
-  renderizarBarra();
+  await executarCancelamentoReserva(numero);
 }
 
 // habilita "Enviar comprovante" só com nome + telefone preenchidos + imagem

@@ -391,9 +391,29 @@ function tratarCliqueNumero(numero) {
 // no mesmo clique (ver `confirmarReserva`, que reserva `estado.selecionados`
 // de uma vez só — aí sim é uma reserva única de verdade, com o mesmo
 // horário pros dois).
+// Todos os números que ESTE navegador ainda tem pendentes (reservados, sem
+// comprovante confirmado ainda) — de qualquer lote, reservados juntos ou em
+// cliques separados, mesmo minutos/horas depois. É a base do "vai somando
+// conforme reserva aos poucos" (pedido em 2026-12-24, comparado com comprar
+// cadeiras de cinema aos poucos): o card de pagamento sempre junta TUDO que
+// ainda está pendente neste navegador, nunca só o lote mais recente.
+// `limparMeusNumerosObsoletos` já garante que só sobra aqui o que ainda está
+// com status 'reservado' na grade (paga/expirou/foi cancelado = some sozinho).
+// Não chama limparMeusNumerosObsoletos() aqui: esta função é usada logo após
+// reservar/cancelar, num momento em que estado.grade ainda é a cópia antiga
+// (o último fetch, de antes da ação) — o número recém-reservado ainda
+// aparece como 'disponivel' nela, e a limpeza por status o apagaria de
+// estado.meusNumeros na hora, fazendo-o sumir da lista de pendentes assim
+// que reservado. A limpeza de verdade já roda em carregarGrade() (chamada
+// logo em seguida em todos os fluxos) e no polling de 6s — não precisa
+// rodar de novo aqui.
+function numerosPendentesDoNavegador() {
+  return Object.keys(estado.meusNumeros).map(Number).sort(function (a, b) { return a - b; });
+}
+
 function retomarEnvioComprovante(numero) {
   var dados = estado.meusNumeros[numero] || {};
-  estado.numerosReservados = [numero];
+  estado.numerosReservados = numerosPendentesDoNavegador();
   estado.nomeComprador = dados.nome;
   estado.telefoneComprador = dados.telefone;
   estado.ehWhatsappComprador = dados.ehWhatsapp;
@@ -554,8 +574,12 @@ async function confirmarReserva(abrirPixDepois, btnClicado) {
     // os números já estão reservados no servidor — tira da seleção local pra
     // não correr o risco de reservar de novo (o próprio usuário) se "Continuar"
     // for clicado outra vez, e some a barra flutuante durante o passo do Pix
-    estado.numerosReservados = estado.selecionados.slice();
-    registrarMeusNumeros(estado.numerosReservados, '', '', true, r.codigo, Date.now());
+    registrarMeusNumeros(estado.selecionados, '', '', true, r.codigo, Date.now());
+    // combina com qualquer outra reserva pendente que este navegador já
+    // tivesse de ANTES (lote diferente, minutos ou horas atrás) — reservar
+    // aos poucos soma tudo, igual comprar cadeiras de cinema aos poucos
+    // (pedido em 2026-12-24), em vez de abrir um Pix novo isolado cada vez.
+    estado.numerosReservados = numerosPendentesDoNavegador();
     estado.selecionados = [];
     if (abrirPixDepois) {
       renderizarBarra();
@@ -578,13 +602,14 @@ async function confirmarReserva(abrirPixDepois, btnClicado) {
 // MODAL — passo 2: Pix + comprovante
 // ───────────────────────────
 
-// `numeroReferencia` é o número que o usuário efetivamente clicou. Hoje em
-// dia `estado.numerosReservados` só tem mais de um número quando todos foram
-// reservados JUNTOS, no mesmo clique (ver `confirmarReserva`) — nesse caso
-// compartilham o mesmo `tsReserva` de verdade, então usar o primeiro ou o
-// `numeroReferencia` dá no mesmo. O parâmetro existe mesmo assim porque
-// `retomarEnvioComprovante` sempre passa o número clicado explicitamente,
-// deixando claro de qual reserva o card está falando.
+// `numeroReferencia` é o número que o usuário efetivamente clicou pra
+// reabrir este card (quando reabre um número verde — ver
+// `retomarEnvioComprovante`); fica `undefined` logo após um "Reservar
+// agora" fresco. `estado.numerosReservados` SEMPRE traz todos os números
+// pendentes deste navegador combinados (ver `numerosPendentesDoNavegador`,
+// pedido em 2026-12-24 — reservar aos poucos vai somando, igual comprar
+// cadeiras de cinema aos poucos), não só o lote mais recente nem só o
+// número clicado — por isso o total usa `.length` do array inteiro.
 function abrirModalPix(numeroReferencia) {
   estado.etapaModal = 'pix';
   var c = estado.config;
@@ -593,7 +618,11 @@ function abrirModalPix(numeroReferencia) {
   // o horário da reserva só existe localmente (o backend não devolve
   // tsReserva pra página pública, por privacidade) — se este navegador não
   // reservou (ex.: reabriu de outro aparelho) ou é uma reserva de antes
-  // dessa funcionalidade, simplesmente não mostra o contador, sem travar nada
+  // dessa funcionalidade, simplesmente não mostra o contador, sem travar nada.
+  // Com números de lotes diferentes combinados, o contador mostrado é só do
+  // número de referência (ou do primeiro da lista) — números pendentes de
+  // lotes diferentes podem ter prazos diferentes; mostrar um único contador
+  // "médio" seria enganoso, então fica o do número de referência mesmo.
   var primeiro = estado.meusNumeros[numeroReferencia || estado.numerosReservados[0]] || {};
   var tsReserva = primeiro.tsReserva;
   var minutosPrazo = c.tempo_reserva_minutos || 30;
@@ -661,7 +690,7 @@ function abrirModalPix(numeroReferencia) {
     (souDono ?
       '<div style="text-align:center; margin-top:10px;">' +
       '<button type="button" id="btnCancelarReservaPropria" style="background:none; border:none; color:#f87171; text-decoration:underline; cursor:pointer; font-size:0.85rem; padding:4px;">' +
-      'Não quero mais esse número — cancelar e escolher outro' +
+      'Não quero mais o número ' + numeroDoCard + ' — cancelar e escolher outro' +
       '</button>' +
       '</div>'
     : '');

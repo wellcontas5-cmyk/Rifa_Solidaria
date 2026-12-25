@@ -638,7 +638,8 @@ function abrirModalDados() {
   // "clique no número de novo", mas isso virou o toggle de cancelar desde o
   // pedido de marcar/desmarcar direto no clique; ver cancelarReservaDireto)
   document.getElementById('modalConteudo').innerHTML =
-    '<h3>Reservar número(s) ' + todosOsNumeros.join(', ') + '</h3>' +
+    '<h3>Reservar número(s)</h3>' +
+    '<p style="margin:-8px 0 14px; font-size:1.15rem;"><b>' + todosOsNumeros.join(', ') + '</b></p>' +
     (qtdPendente > 0
       ? '<p>Total com esse(s) + o que já está reservado: <b>' + formatarMoeda(total) + '</b></p>'
       : '<p>Total: <b>' + formatarMoeda(total) + '</b></p>') +
@@ -770,7 +771,8 @@ function abrirModalPix(numeroReferencia) {
   var souDono = !!(estado.meusNumeros[numeroDoCard] && estado.meusNumeros[numeroDoCard].codigo);
 
   document.getElementById('modalConteudo').innerHTML =
-    '<h3>Número(s) ' + estado.numerosReservados.join(', ') + ' reservado(s) ✅</h3>' +
+    '<h3>Número(s) reservado(s) ✅</h3>' +
+    '<p style="margin:-8px 0 14px; font-size:1.15rem;"><b>' + estado.numerosReservados.join(', ') + '</b></p>' +
     (tsReserva ? '<p id="infoReservaTimer" style="color:#c7cedd; font-size:0.9rem; margin:-8px 0 14px;"></p>' : '') +
     // Passo a passo visível por padrão (não escondido atrás do ícone) — o
     // medo real do usuário é sair pra pagar no banco e "se embananar" sem

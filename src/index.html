@@ -162,8 +162,9 @@
   .vencedor-banner {
     display: none;
     text-align: center;
-    background: linear-gradient(135deg, #facc15, #f59e0b);
-    color: #3a2400;
+    background: linear-gradient(160deg, #1a2232, #222c40);
+    border: 1px solid #f59e0b;
+    color: var(--texto);
     border-radius: 16px;
     padding: 22px;
     margin-bottom: 20px;
@@ -171,7 +172,7 @@
   }
   .vencedor-banner.visivel { display: block; }
   .vencedor-banner .trofeu { font-size: 2.2rem; display: block; margin-bottom: 6px; }
-  .vencedor-banner .numero-grande { font-size: 1.8rem; display: block; margin: 4px 0; }
+  .vencedor-banner .numero-grande { font-size: 1.8rem; display: block; margin: 4px 0; color: #facc15; }
 
   .overlay-lightbox {
     position: fixed; inset: 0; background: rgba(5,8,15,0.92);
@@ -591,6 +592,6 @@
 
 <!-- ?v= evita que o navegador fique servindo uma versão velha do app.js do
      cache — bump este número junto do admin/index.html quando mexer no JS. -->
-<script src="app.js?v=6"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>

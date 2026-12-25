@@ -406,6 +406,11 @@ function abrirModalInfoNumero(item) {
     vendido: 'Vendido (confirmado)'
   };
   var encerrada = rifaEncerrada();
+  // o próprio número sorteado merece uma mensagem diferente de "rifa
+  // encerrada" genérico — deixa claro, ao clicar nele, que foi ELE o
+  // vencedor (pedido em 2026-12-24, depois do popup confundir com o aviso
+  // padrão de encerramento pros outros números vendidos).
+  var ehONumeroSorteado = estado.config && Number(estado.config.vencedor_numero) === item.numero;
   // número reservado por OUTRA pessoa: mostra a contagem até o prazo acabar,
   // pra quem está de olho nesse número saber quando tentar de novo. Só existe
   // quando o backend manda expiraEm (reserva dentro do prazo, sem comprovante
@@ -413,7 +418,10 @@ function abrirModalInfoNumero(item) {
   var mostrarTimer = item.status === 'reservado' && item.expiraEm;
   document.getElementById('modalConteudo').innerHTML =
     '<h3>Número ' + item.numero + '</h3>' +
-    (encerrada ? '<p style="color:#facc15; font-weight:700;">Rifa encerrada — sorteio já realizado.</p>' : '') +
+    (ehONumeroSorteado
+      ? '<p style="color:#facc15; font-weight:700;">🏆 Este foi o número sorteado!' +
+        (estado.config.vencedor_nome ? ' Parabéns, ' + escaparHtml(estado.config.vencedor_nome) + '!' : '') + '</p>'
+      : (encerrada ? '<p style="color:#facc15; font-weight:700;">Rifa encerrada — sorteio já realizado.</p>' : '')) +
     '<p style="color:#c7cedd;">' + (rotulos[item.status] || item.status) + '</p>' +
     (mostrarTimer ? '<p id="infoReservaTimerOutro" style="color:#c7cedd; font-size:0.9rem; margin:-4px 0 10px;"></p>' : '') +
     (item.nome ? '<p>Reservado por: <b>' + escaparHtml(item.nome) + '</b></p>' : (item.status !== 'disponivel' ? '<p style="color:#8a93a8;">Sem nome informado.</p>' : '')) +

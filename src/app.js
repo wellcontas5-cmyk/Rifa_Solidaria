@@ -421,10 +421,17 @@ function retomarEnvioComprovante(numero) {
 // Chama o backend pra cancelar UM número reservado por este navegador, sem
 // abrir nenhum card/modal e sem `confirm()` — pedido em 2026-12-24 pra ser
 // um toggle rápido (clique marca/desmarca), igual ao clique num número ainda
-// disponível. Compartilhada com `cancelarReservaEEscolherOutro` (o link
-// "cancelar" de dentro do card de Pix, que ainda pede confirmação e fecha o
-// modal — contextos diferentes, mesma chamada ao servidor por baixo).
-async function executarCancelamentoReserva(numero) {
+// disponível. Compartilhada com `cancelarVariosNumeros` (o botão "cancelar"
+// de dentro do card de Pix, que ainda pede confirmação e fecha o modal —
+// contextos diferentes, mesma chamada ao servidor por baixo, um número de
+// cada vez via Promise.all quando é mais de um).
+// `silencioso` (opcional): não mostra o próprio alert() de falha — usado por
+// cancelarVariosNumeros, que cancela vários números em paralelo e mostra UM
+// alert só, consolidado, em vez de um popup bloqueante empilhado por número
+// que falhar (achado na revisão de 2026-12-25: com 3 cancelamentos em
+// paralelo, 3 falhas viravam 3 alerts em sequência, cada um travando a
+// página até ser fechado).
+async function executarCancelamentoReserva(numero, silencioso) {
   var codigo = (estado.meusNumeros[numero] && estado.meusNumeros[numero].codigo) || '';
   var r = await chamarGas({ acao: 'rifaCancelarReservaPropria', numero: numero, codigo: codigo }).catch(function () { return { ok: false }; });
   // apaga a flag ANTES de carregarGrade(): carregarGrade() já chama
@@ -435,7 +442,7 @@ async function executarCancelamentoReserva(numero) {
   delete numerosCancelandoAgora[numero];
   await carregarGrade();
   renderizarBarra();
-  if (!r.ok) {
+  if (!r.ok && !silencioso) {
     alert(
       'Não foi possível cancelar o número ' + numero + '. ' +
       'Isso acontece quando a reserva já não é mais deste navegador (ex.: foi feita noutro aparelho) ' +
@@ -759,20 +766,21 @@ function abrirModalPix(numeroReferencia) {
   var tsReserva = primeiro.tsReserva;
   var minutosPrazo = c.tempo_reserva_minutos || 30;
 
-  // Um link "Cancelar" POR NÚMERO deste card — não só um, já que o card pode
-  // juntar vários números de lotes diferentes (ver numerosPendentesDoNavegador)
-  // e cada um se cancela separadamente (cancelarReservaEEscolherOutro nunca
-  // mexe no lote inteiro). Corrigido em 2026-12-25: antes só existia um
-  // link ("Cancelar número X", o de referência), e um card combinando 3
-  // números só deixava cancelar 1 deles por aqui — os outros 2 ficavam sem
-  // nenhum jeito de cancelar enquanto o card estivesse aberto (só fechando
-  // e clicando no número verde na grade por trás).
-  // Só aparece link pros números cujo código ESTE navegador tem — sem o
-  // código, oferecer "cancelar" pra uma reserva que não é deste navegador é
-  // confuso: o backend recusa certo (testado), mas mostrar a opção parece
-  // uma falha mesmo não sendo. Reabrir pra PAGAR continua liberado pra
-  // qualquer navegador (ver comentário de retomarEnvioComprovante) — só o
-  // cancelamento é que exige ser o dono.
+  // O botão "Cancelar" deste card é tudo-ou-nada: cancela TODOS os números
+  // dele de uma vez (nunca um por um aqui dentro) — esse card representa um
+  // pagamento Pix único (um valor só, um comprovante só), então ou a pessoa
+  // paga tudo, ou desiste de tudo. Pra cancelar só ALGUNS números dentre
+  // vários pendentes, é fechar o card e clicar direto no número verde na
+  // grade (cancela na hora, ver cancelarReservaDireto) — ali sim é
+  // individual. (Ajustado em 2026-12-25: a primeira versão tinha um link por
+  // número dentro do próprio card, o que confundia — misturava os dois
+  // jeitos de cancelar na mesma tela.)
+  // Só entra em `numerosCancelaveis` quem ESTE navegador tem o código —
+  // sem o código, oferecer "cancelar" pra uma reserva que não é deste
+  // navegador é confuso: o backend recusa certo (testado), mas mostrar a
+  // opção parece uma falha mesmo não sendo. Reabrir pra PAGAR continua
+  // liberado pra qualquer navegador (ver comentário de
+  // retomarEnvioComprovante) — só o cancelamento é que exige ser o dono.
   var numerosCancelaveis = estado.numerosReservados.filter(function (n) {
     return !!(estado.meusNumeros[n] && estado.meusNumeros[n].codigo);
   });
@@ -827,11 +835,19 @@ function abrirModalPix(numeroReferencia) {
     '<button class="btn btn-secundario" id="btnFecharDepois">Enviar depois</button>' +
     '<button class="btn btn-primario" id="btnEnviarComprovante" disabled>Enviar comprovante</button>' +
     '</div>' +
+    // Este card é tudo-ou-nada: ou paga TODOS os números dele, ou cancela
+    // TODOS de uma vez (um botão só) — pedido em 2026-12-25, depois de um
+    // link por número confundir ("eu quero cancelar só um aqui, ou todos de
+    // uma vez, nunca os dois misturados nesta mesma tela"). Pra cancelar só
+    // UM dentre vários, fecha o card e clica no número verde na grade (que
+    // cancela na hora, ver cancelarReservaDireto) — aqui dentro é tudo junto.
     (numerosCancelaveis.length > 0 ?
-      '<div style="text-align:center; margin-top:10px; display:flex; flex-wrap:wrap; gap:4px 10px; justify-content:center;">' +
-      numerosCancelaveis.map(function (n) {
-        return '<button type="button" class="btnCancelarNumero" data-numero="' + n + '" style="background:none; border:none; color:#f87171; text-decoration:underline; cursor:pointer; font-size:0.85rem; padding:4px;">Cancelar número ' + n + '</button>';
-      }).join('') +
+      '<div style="text-align:center; margin-top:10px;">' +
+      '<button type="button" id="btnCancelarTodosDoCard" style="background:none; border:none; color:#f87171; text-decoration:underline; cursor:pointer; font-size:0.85rem; padding:4px;">' +
+      (numerosCancelaveis.length === 1
+        ? 'Cancelar número ' + numerosCancelaveis[0]
+        : 'Cancelar números ' + numerosCancelaveis.join(', ')) +
+      '</button>' +
       '</div>'
     : '');
 
@@ -892,11 +908,12 @@ function abrirModalPix(numeroReferencia) {
     carregarGrade();
   });
   document.getElementById('btnEnviarComprovante').addEventListener('click', enviarComprovante);
-  Array.prototype.forEach.call(document.querySelectorAll('.btnCancelarNumero'), function (botao) {
-    botao.addEventListener('click', function () {
-      cancelarReservaEEscolherOutro(Number(botao.dataset.numero));
+  var btnCancelarTodos = document.getElementById('btnCancelarTodosDoCard');
+  if (btnCancelarTodos) {
+    btnCancelarTodos.addEventListener('click', function () {
+      cancelarVariosNumeros(numerosCancelaveis, btnCancelarTodos);
     });
-  });
+  }
   // reflete o estado inicial do botão quando nome/telefone já vêm preenchidos
   // de estado.nomeComprador/telefoneComprador (reabrindo uma reserva) — sem
   // isso o botão fica desabilitado até a pessoa digitar algo, mesmo com os
@@ -905,35 +922,54 @@ function abrirModalPix(numeroReferencia) {
   abrirOverlay();
 }
 
-// Desiste da reserva ANTES de mandar o comprovante — libera o número na
-// hora pra qualquer pessoa (inclusive quem está cancelando) escolher outro.
-// Só funciona enquanto o status ainda é 'reservado' (sem comprovante
+// Desiste da reserva ANTES de mandar o comprovante — libera o(s) número(s)
+// na hora pra qualquer pessoa (inclusive quem está cancelando) escolher
+// outro. Só funciona enquanto o status ainda é 'reservado' (sem comprovante
 // enviado) — o backend (rifaCancelarReservaPropria) recusa depois disso, e
 // aí é preciso falar com quem organiza a rifa.
 //
-// Cancela só o número PASSADO como argumento — nunca o lote inteiro
-// (`estado.numerosReservados` pode ter outros números reservados em lotes
-// diferentes, em horários diferentes, só agrupados na mesma tela por
-// conveniência; ver `abrirModalPix`/`retomarEnvioComprovante`). Cancelar o
-// lote inteiro ao desistir de UM número surpreenderia quem só queria
-// liberar aquele — os outros números do lote continuam verdes/reservados
-// normalmente, e a pessoa decide cancelar cada um separadamente (clicando
-// neles, que agora cancela direto — ver cancelarReservaDireto) se quiser.
-async function cancelarReservaEEscolherOutro(numero) {
-  if (!confirm('Cancelar a reserva do número ' + numero + ' e deixá-lo livre pra escolher outro?')) return;
+// Cancela TODOS os números passados em `numeros`, de uma vez — este card
+// (abrirModalPix) representa um pagamento Pix único (um valor só, um
+// comprovante só), então o cancelamento aqui dentro também é tudo-ou-nada
+// (pedido em 2026-12-25: um link por número dentro do card confundia com o
+// cancelamento individual, que já existe clicando direto no número verde na
+// grade — ver cancelarReservaDireto). `numeros` normalmente é
+// `numerosCancelaveis` (todo o card), mas a função aceita qualquer lista.
+async function cancelarVariosNumeros(numeros, btn) {
+  var pergunta = numeros.length === 1
+    ? 'Cancelar a reserva do número ' + numeros[0] + ' e deixá-lo livre pra escolher outro?'
+    : 'Cancelar a reserva dos números ' + numeros.join(', ') + ' e deixá-los livres pra escolher outros?';
+  if (!confirm(pergunta)) return;
 
-  // agora pode haver mais de um botão "Cancelar número X" no mesmo card (um
-  // por número cancelável) — pega o certo pelo data-numero, não mais um id
-  // fixo único (ver comentário acima de numerosCancelaveis, em abrirModalPix)
-  var btn = document.querySelector('.btnCancelarNumero[data-numero="' + numero + '"]');
   if (btn) {
     btn.disabled = true;
     btn.innerHTML = '<span class="spinner"></span> Cancelando…';
   }
 
   fecharModal();
-  estado.numerosReservados = estado.numerosReservados.filter(function (n) { return n !== numero; });
-  await executarCancelamentoReserva(numero);
+  estado.numerosReservados = estado.numerosReservados.filter(function (n) { return numeros.indexOf(n) === -1; });
+  // marca TODOS como "cancelando" (spinner dentro do número, na grade por
+  // trás do card) antes de chamar o servidor — mesmo feedback visual que já
+  // existe no cancelamento individual (cancelarReservaDireto), só que pra
+  // vários números de uma vez (pedido em 2026-12-25). Sem isso, os números
+  // ficavam verdes parados na grade até carregarGrade() terminar, sem
+  // nenhum sinal de que algo estava acontecendo.
+  numeros.forEach(function (n) { numerosCancelandoAgora[n] = true; });
+  renderizarGrade();
+  // silencioso=true: um alert só, consolidado, em vez de um por número que
+  // falhar (3 cancelamentos em paralelo com 3 falhas viravam 3 popups em
+  // sequência — achado na revisão de 2026-12-25)
+  var resultados = await Promise.all(numeros.map(function (n) { return executarCancelamentoReserva(n, true); }));
+  var falharam = numeros.filter(function (n, i) { return !resultados[i]; });
+  if (falharam.length) {
+    alert(
+      (falharam.length === 1
+        ? 'Não foi possível cancelar o número ' + falharam[0] + '. '
+        : 'Não foi possível cancelar o(s) número(s) ' + falharam.join(', ') + '. ') +
+      'Isso acontece quando a reserva já não é mais deste navegador (ex.: foi feita noutro aparelho) ' +
+      'ou já passou da fase de reserva. O(s) número(s) continua(m) como estava(m) — fale com quem organiza a rifa se precisar de ajuda.'
+    );
+  }
 }
 
 // habilita "Enviar comprovante" só com nome + telefone preenchidos + imagem

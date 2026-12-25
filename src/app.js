@@ -170,15 +170,24 @@ function avisarPendenciaSeHouver() {
   if (pendentes.length === 0) return;
   estado.avisoPendenciaMostrado = true;
   var lista = pendentes.join(', ');
+  // mesmo timer regressivo do card de pagamento (ver abrirModalPix) — sem
+  // ele, quem via só este popup não tinha ideia de que o prazo de reserva
+  // está correndo, e podia achar que "Depois" não tem pressa nenhuma.
+  // Usa o tsReserva do primeiro pendente como referência, igual
+  // retomarEnvioComprovante faz ao reabrir o card de pagamento de verdade.
+  var tsReserva = (estado.meusNumeros[pendentes[0]] || {}).tsReserva;
+  var minutosPrazo = (estado.config && estado.config.tempo_reserva_minutos) || 30;
   document.getElementById('modalConteudo').innerHTML =
     '<h3>Você tem número(s) pendente(s)</h3>' +
     '<p style="font-size:1.1rem;"><b>' + lista + '</b></p>' +
+    (tsReserva ? '<p id="infoReservaTimer" style="color:#c7cedd; font-size:0.9rem; margin:-4px 0 10px;"></p>' : '') +
     '<p style="color:#c7cedd;">Ainda falta enviar o comprovante do Pix pra garantir ' +
     (pendentes.length === 1 ? 'esse número' : 'esses números') + '. Deseja pagar agora?</p>' +
     '<div style="margin-top:16px; display:flex; flex-wrap:wrap; gap:10px; justify-content:flex-end;">' +
     '<button class="btn btn-secundario" id="btnPendenciaDepois">Depois</button>' +
     '<button class="btn btn-primario" id="btnPendenciaContinuar">Pagar agora</button>' +
     '</div>';
+  if (tsReserva) iniciarContadorReserva(tsReserva + minutosPrazo * 60 * 1000, 'infoReservaTimer', tsReserva);
   document.getElementById('btnPendenciaDepois').addEventListener('click', fecharModal);
   document.getElementById('btnPendenciaContinuar').addEventListener('click', function () {
     fecharModal();

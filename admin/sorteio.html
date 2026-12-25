@@ -11,32 +11,50 @@
     --erro: #ef4444; --borda: #2c3850;
   }
   * { box-sizing: border-box; }
+  html, body { height: 100%; }
   body {
     margin: 0; font-family: 'Segoe UI', Roboto, Arial, sans-serif;
-    background: var(--bg); color: var(--texto); min-height: 100vh;
-    display: flex; align-items: center; justify-content: center; padding: 20px;
+    background: var(--bg); color: var(--texto);
+    display: flex; align-items: center; justify-content: center; padding: 24px;
   }
   .caixa {
-    background: var(--card); border: 1px solid var(--borda); border-radius: 14px;
-    padding: 28px; max-width: 520px; width: 100%; text-align: center;
+    background: var(--card); border: 1px solid var(--borda); border-radius: 16px;
+    padding: 36px; max-width: 760px; width: 100%; text-align: center;
   }
-  h1 { font-size: 1.3rem; margin: 0 0 6px; }
-  p { color: #c7cedd; line-height: 1.6; }
+  h1 { font-size: 1.5rem; margin: 0 0 8px; }
+  p { color: #c7cedd; line-height: 1.6; font-size: 1.05rem; }
   .btn {
-    border: none; border-radius: 8px; padding: 12px 20px;
-    font-weight: 700; cursor: pointer; font-size: 1rem; margin-top: 10px;
+    border: none; border-radius: 10px; padding: 16px 26px;
+    font-weight: 700; cursor: pointer; font-size: 1.15rem; margin-top: 14px;
   }
   .btn-primario { background: var(--marca); color: #06220f; }
   .btn-secundario { background: transparent; color: #c7cedd; border: 1px solid var(--borda); }
-  .btn:disabled { opacity: 0.6; cursor: not-allowed; }
+  .btn:disabled { opacity: 0.55; cursor: not-allowed; }
   #numeroSorteioAnimado {
-    font-size: 3rem; font-weight: 800; margin: 20px 0; color: var(--alerta);
+    font-size: 5rem; font-weight: 800; margin: 24px 0; color: var(--alerta);
   }
   #resultadoSorteioAnimado {
-    font-size: 1.2rem; font-weight: 700; color: var(--marca); display: none; margin-bottom: 10px;
+    font-size: 1.5rem; font-weight: 700; color: var(--marca); display: none; margin-bottom: 14px;
   }
-  #contagemAvisoSorteio { font-size: 1.3rem; font-weight: 700; color: var(--alerta); margin-top: 16px; }
-  #avisoSorteio { margin-top: 14px; font-size: 0.9rem; }
+  #contagemAvisoSorteio { font-size: 2rem; font-weight: 800; color: var(--alerta); margin-top: 18px; }
+  #avisoSorteio { margin-top: 16px; font-size: 0.95rem; }
+  .fotos-campanha {
+    display: flex; gap: 18px; justify-content: center; align-items: flex-end;
+    margin: 14px 0 18px; flex-wrap: wrap;
+  }
+  .fotos-campanha figure { margin: 0; }
+  .fotos-campanha img {
+    width: 110px; height: 110px; object-fit: cover; border-radius: 12px;
+    border: 2px solid var(--borda); display: block;
+  }
+  .fotos-campanha figcaption { font-size: 0.8rem; color: #c7cedd; margin-top: 6px; }
+  .caixa-microfone {
+    display: flex; align-items: center; gap: 10px; justify-content: center;
+    cursor: pointer; margin: 18px auto; padding: 14px 16px; max-width: 460px;
+    border: 2px solid var(--marca); border-radius: 10px; background: rgba(34,197,94,0.08);
+    font-size: 1.05rem; font-weight: 600;
+  }
+  .caixa-microfone input { width: 20px; height: 20px; margin: 0; cursor: pointer; }
 </style>
 </head>
 <body>
@@ -46,26 +64,32 @@
        gravação, pra não gravar a página cheia de números vendidos/pendentes
        no fundo (ver CLAUDE.md / combinado em 2026-12-24). -->
 
-  <!-- Cabeçalho com nome da campanha + relógio ao vivo: fica visível do
-       início ao fim da gravação (confirmação, aviso, animação) pra dar
-       contexto de qual campanha é e quando o sorteio foi realizado de
-       verdade — pedido explícito do dono em 2026-12-24, pra ficar mais
-       "verídico" pra quem assiste o vídeo depois. -->
-  <div id="cabecalhoSorteio" style="margin-bottom:18px; padding-bottom:14px; border-bottom:1px solid var(--borda);">
-    <div id="cabecalhoTitulo" style="font-size:1.3rem; font-weight:800;">Rifa Solidária</div>
-    <div id="cabecalhoCampanha" style="color:#c7cedd; font-size:0.9rem; margin-top:2px;"></div>
-    <div id="cabecalhoRelogio" style="color:var(--alerta); font-size:0.85rem; font-weight:700; margin-top:6px;"></div>
+  <!-- Cabeçalho com nome da rifa + relógio ao vivo: fica visível do início ao
+       fim da gravação (confirmação, aviso, animação) — só o título, sem
+       detalhe de campanha/pasta interna (pedido em 2026-12-24, "só o título
+       mesmo, rifa solidária"). O relógio dá contexto de quando o sorteio foi
+       realizado de verdade pra quem assiste o vídeo depois. -->
+  <div id="cabecalhoSorteio" style="margin-bottom:14px; padding-bottom:16px; border-bottom:1px solid var(--borda);">
+    <div id="cabecalhoTitulo" style="font-size:1.7rem; font-weight:800;">Rifa Solidária</div>
+    <div id="cabecalhoRelogio" style="color:var(--alerta); font-size:0.95rem; font-weight:700; margin-top:6px;"></div>
   </div>
 
+  <!-- Fotos do prêmio + de quem a rifa ajuda, lado a lado — fica visível do
+       início ao fim, igual o cabeçalho, pra dar contexto de causa durante
+       toda a gravação (pedido em 2026-12-24). Cada figure só aparece se a
+       respectiva foto existir de verdade (ver preencherFotos no script). -->
+  <div class="fotos-campanha" id="fotosCampanha"></div>
+
   <div id="telaConfirmar">
-    <h1 style="font-size:1.1rem;">🎲 Sorteio ao vivo</h1>
+    <h1 style="font-size:1.2rem;">🎲 Sorteio ao vivo</h1>
     <p id="infoQuantidade">Carregando números elegíveis…</p>
     <p>
       Ao confirmar, o navegador vai pedir pra compartilhar a tela — escolha
-      <b>esta janela</b>. Depois disso, o sorteio começa sozinho.
+      <b>esta janela</b>. Depois disso você ainda vê as instruções antes do
+      sorteio realmente começar.
     </p>
-    <label style="display:flex; align-items:center; gap:8px; justify-content:center; cursor:pointer; margin:14px 0;">
-      <input type="checkbox" id="campoNarrarMicrofone" style="width:auto; margin:0;">
+    <label class="caixa-microfone">
+      <input type="checkbox" id="campoNarrarMicrofone">
       🎙️ Narrar com microfone (opcional) — grava sua voz junto com a tela
     </label>
     <button class="btn btn-primario" id="btnConfirmarSorteio" disabled>✅ Confirmar e gravar</button>
@@ -76,8 +100,13 @@
     <div id="resultadoSorteioAnimado"></div>
   </div>
 
+  <!-- Tela de instruções — fica parada aqui até a pessoa ler e clicar em
+       "Iniciar sorteio" (pedido em 2026-12-24: o contador automático de 5s
+       pulava rápido demais pra dar tempo de ler). A contagem regressiva de
+       verdade só acontece DEPOIS desse clique, como aviso rápido de "vai
+       começar", não como tempo de leitura. -->
   <div id="overlayAvisoSorteio" style="display:none;">
-    <div style="font-size:2.2rem;">⚠️</div>
+    <div style="font-size:2.4rem;">⚠️</div>
     <h1 style="margin:10px 0;">Antes de começar</h1>
     <p>
       O sorteio considera <b>apenas os números já vendidos e confirmados</b>.
@@ -88,7 +117,8 @@
       internet, qualquer coisa assim — <b>o sorteio é cancelado
       automaticamente</b> e pode ser refeito do zero sem nenhum problema.
     </p>
-    <div id="contagemAvisoSorteio">Começando em 5…</div>
+    <button class="btn btn-primario" id="btnIniciarSorteio">▶️ Iniciar sorteio</button>
+    <div id="contagemAvisoSorteio" style="display:none;">Começando em 5…</div>
   </div>
 
   <button class="btn btn-secundario" id="btnPararGravacao" style="display:none;">Parar gravação</button>
@@ -123,7 +153,37 @@ if (cabecalho.titulo) {
   document.getElementById('cabecalhoTitulo').textContent = cabecalho.titulo;
   document.title = 'Sorteio — ' + cabecalho.titulo;
 }
-if (cabecalho.campanha) document.getElementById('cabecalhoCampanha').textContent = cabecalho.campanha;
+
+// Fotos vêm como nome de arquivo (ex.: "produto_foto.jpg"), igual o campo
+// salvo na Config — mesma pasta assets/ usada pelo site público e pelo
+// admin (ver carregarFotoLocal em src/app.js). Link antigo do Drive
+// ('://' no valor) é tratado como "sem foto", igual lá.
+function ehFotoValida(nome) { return !!nome && nome.indexOf('://') === -1; }
+// Valores vêm de campos que só o dono da rifa preenche no admin (não é input
+// de visitante público), mas montamos via DOM em vez de interpolar string em
+// innerHTML — um nome de arquivo digitado com "<"/">" por acidente não vira
+// HTML executado.
+function criarFiguraFoto(nomeArquivo, legenda) {
+  var fig = document.createElement('figure');
+  var img = document.createElement('img');
+  img.src = '../assets/' + nomeArquivo;
+  img.onerror = function () { fig.style.display = 'none'; };
+  var cap = document.createElement('figcaption');
+  cap.textContent = legenda;
+  fig.appendChild(img);
+  fig.appendChild(cap);
+  return fig;
+}
+var fotosEl = document.getElementById('fotosCampanha');
+if (ehFotoValida(cabecalho.fotoBeneficiario)) {
+  fotosEl.appendChild(criarFiguraFoto(
+    cabecalho.fotoBeneficiario,
+    cabecalho.nomeBeneficiario ? ('💙 ' + cabecalho.nomeBeneficiario) : '💙 Quem a rifa ajuda'
+  ));
+}
+if (ehFotoValida(cabecalho.fotoProduto)) {
+  fotosEl.appendChild(criarFiguraFoto(cabecalho.fotoProduto, '🎁 Prêmio sorteado'));
+}
 
 // relógio ao vivo, atualizado a cada segundo — fica rodando durante toda a
 // gravação (confirmação → aviso → animação → resultado) como prova de que o
@@ -161,21 +221,65 @@ function sortearIndiceCripto(max) {
   return valor % max;
 }
 
+// ───────────────────────────
+// SOM — sintetizado na hora via Web Audio API, sem precisar de nenhum
+// arquivo de áudio externo (evita problema de direito autoral de música
+// pronta). Um "tique" curto a cada número trocado, agudo e rápido no
+// início, grave e mais espaçado perto do fim (acompanha a desaceleração
+// visual), e um "tã-dã" de duas notas na hora do resultado.
+// ───────────────────────────
+var audioCtx = null;
+function contextoAudio() {
+  if (!audioCtx) {
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (AC) audioCtx = new AC();
+  }
+  return audioCtx;
+}
+function tocarTom(freq, duracaoMs, tipo) {
+  var ctx = contextoAudio();
+  if (!ctx) return;
+  var osc = ctx.createOscillator();
+  var ganho = ctx.createGain();
+  osc.type = tipo || 'square';
+  osc.frequency.value = freq;
+  ganho.gain.value = 0.06; // bem baixo — é só um "clique", não precisa abafar a narração
+  osc.connect(ganho).connect(ctx.destination);
+  osc.start();
+  ganho.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + duracaoMs / 1000);
+  osc.stop(ctx.currentTime + duracaoMs / 1000);
+}
+function tocarTiqueDaBolinha(progresso) {
+  // progresso 0→1 ao longo da animação: começa agudo/curto, termina mais
+  // grave — como uma bolinha de bingo quicando e perdendo força
+  var freq = 1000 - progresso * 500;
+  tocarTom(freq, 70, 'square');
+}
+function tocarResultado() {
+  tocarTom(660, 180, 'sine');
+  setTimeout(function () { tocarTom(880, 320, 'sine'); }, 160);
+}
+
 function rodarAnimacaoSorteio() {
   return new Promise(function (resolve) {
     var elNumero = document.getElementById('numeroSorteioAnimado');
     var elResultado = document.getElementById('resultadoSorteioAnimado');
     elResultado.style.display = 'none';
     var tiques = 0;
-    var totalTiques = 24;
+    // mais números elegíveis → sorteio dura mais (pedido em 2026-12-24: "não
+    // precisa ser rápido... dependendo da quantidade de números"). Limites
+    // pra não ficar nem instantâneo demais (poucos números) nem longo demais
+    // (milhares de números).
+    var totalTiques = Math.min(90, Math.max(20, Math.round(elegiveis.length * 1.5)));
     var intervalo = 60;
     function tique() {
       if (estado.cancelado) return;
       var idx = sortearIndiceCripto(elegiveis.length);
       elNumero.textContent = elegiveis[idx].numero;
+      tocarTiqueDaBolinha(tiques / totalTiques);
       tiques++;
       if (tiques < totalTiques) {
-        intervalo += 12;
+        intervalo += Math.max(4, Math.round(360 / totalTiques)); // desacelera gradualmente até parar
         setTimeout(tique, intervalo);
       } else {
         var idxFinal = sortearIndiceCripto(elegiveis.length);
@@ -186,6 +290,7 @@ function rodarAnimacaoSorteio() {
         estado.horaSorteio = new Date();
         elResultado.style.display = 'block';
         elResultado.textContent = '🏆 Sorteado: Nº ' + sorteado.numero + (sorteado.nome ? ' — ' + sorteado.nome : '');
+        tocarResultado();
         setTimeout(resolve, 1200);
       }
     }
@@ -193,25 +298,49 @@ function rodarAnimacaoSorteio() {
   });
 }
 
+// Mostra a tela de instruções e ESPERA o clique manual em "Iniciar sorteio"
+// — sem contador automático aqui (achado em 2026-12-24: o contador de 5s
+// pulava rápido demais pra dar tempo de ler as instruções). Só depois desse
+// clique roda a contagem regressiva rápida (5…4…3…2…1), que já é só um aviso
+// de "vai começar agora", não mais o tempo de leitura.
 function mostrarAvisoAntesDoSorteio() {
   return new Promise(function (resolve) {
     document.getElementById('telaConfirmar').style.display = 'none';
     var overlay = document.getElementById('overlayAvisoSorteio');
+    var btnIniciar = document.getElementById('btnIniciarSorteio');
     var contagemEl = document.getElementById('contagemAvisoSorteio');
-    var restante = 5;
     overlay.style.display = 'block';
-    contagemEl.textContent = 'Começando em ' + restante + '…';
-    estado.intervaloAviso = setInterval(function () {
-      if (estado.cancelado) { clearInterval(estado.intervaloAviso); return; }
-      restante--;
-      if (restante <= 0) {
-        clearInterval(estado.intervaloAviso);
-        overlay.style.display = 'none';
-        resolve();
-      } else {
-        contagemEl.textContent = 'Começando em ' + restante + '…';
-      }
-    }, 1000);
+    btnIniciar.style.display = 'inline-block';
+    contagemEl.style.display = 'none';
+
+    // Se um erro cancelar o sorteio ENQUANTO ainda espera o clique em
+    // "Iniciar sorteio" (antes do clique), o listener {once:true} nunca
+    // dispara sozinho — removemos aqui também pra não deixar pendurado.
+    // Cada sorteio abre uma janela nova, então isso nunca chega a se
+    // acumular de verdade, mas não custa ser explícito.
+    estado.removerListenerIniciar = function () {
+      btnIniciar.removeEventListener('click', aoIniciar);
+    };
+
+    btnIniciar.addEventListener('click', function aoIniciar() {
+      btnIniciar.removeEventListener('click', aoIniciar);
+      estado.removerListenerIniciar = null;
+      btnIniciar.style.display = 'none';
+      contagemEl.style.display = 'block';
+      var restante = 5;
+      contagemEl.textContent = 'Começando em ' + restante + '…';
+      estado.intervaloAviso = setInterval(function () {
+        if (estado.cancelado) { clearInterval(estado.intervaloAviso); return; }
+        restante--;
+        if (restante <= 0) {
+          clearInterval(estado.intervaloAviso);
+          overlay.style.display = 'none';
+          resolve();
+        } else {
+          contagemEl.textContent = 'Começando em ' + restante + '…';
+        }
+      }, 1000);
+    }, { once: true });
   });
 }
 
@@ -225,6 +354,7 @@ function pararGravacao() {
 function cancelarSorteioPorErro(motivo) {
   estado.cancelado = true;
   if (estado.intervaloAviso) { clearInterval(estado.intervaloAviso); estado.intervaloAviso = null; }
+  if (estado.removerListenerIniciar) { estado.removerListenerIniciar(); estado.removerListenerIniciar = null; }
   if (estado.mediaRecorder && estado.mediaRecorder.state !== 'inactive') {
     estado.mediaRecorder.onstop = null;
     estado.mediaRecorder.stop();

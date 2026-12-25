@@ -901,12 +901,24 @@ document.getElementById('btnCarregarElegiveis').addEventListener('click', async 
 // em vez de inline nesta página pra gravação não incluir as listas de
 // números vendidos/pendentes no fundo (pedido em 2026-12-24).
 document.getElementById('btnGravarSortear').addEventListener('click', function () {
-  if (!estadoSorteio.elegiveis.length) return;
+  // Antes o botão ficava simplesmente desabilitado até "Carregar números
+  // elegíveis" ser clicado — sem nenhuma pista visível de por quê, o clique
+  // não fazia nada e parecia que o sistema tinha travado (relatado em
+  // 2026-12-24). Agora o botão fica sempre clicável e avisa o que falta.
+  if (!estadoSorteio.elegiveis.length) {
+    document.getElementById('infoElegiveis').textContent =
+      '⚠️ Clique em "Carregar números elegíveis" antes de abrir a janela de sorteio.';
+    return;
+  }
   var tituloRifa = (document.getElementById('cfgTituloRifa').value || 'Rifa Solidária').trim();
-  var campanhaLabel = document.getElementById('indicadorCampanha').textContent.trim();
   sessionStorage.setItem('rifaSorteioElegiveis', JSON.stringify(estadoSorteio.elegiveis));
-  sessionStorage.setItem('rifaSorteioCabecalho', JSON.stringify({ titulo: tituloRifa, campanha: campanhaLabel }));
-  window.open('sorteio.html', 'sorteioRifa', 'width=720,height=680');
+  sessionStorage.setItem('rifaSorteioCabecalho', JSON.stringify({
+    titulo: tituloRifa,
+    fotoBeneficiario: document.getElementById('cfgSogroFotoUrl').value.trim(),
+    nomeBeneficiario: document.getElementById('cfgSogroNome').value.trim(),
+    fotoProduto: document.getElementById('cfgProdutoFotoUrl').value.trim()
+  }));
+  window.open('sorteio.html', 'sorteioRifa', 'width=900,height=820');
 });
 
 // Recebe o resultado da janela de sorteio quando ela termina (número, nome,

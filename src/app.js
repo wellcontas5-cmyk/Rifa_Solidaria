@@ -303,7 +303,10 @@ function renderizarHistoria() {
   var c = estado.config;
   if (!c.sogro_historia) return; // sem relato cadastrado ainda → bloco some
   document.getElementById('cardHistoria').style.display = 'flex';
-  if (c.sogro_nome) document.getElementById('sogroTitulo').textContent = 'A história de ' + c.sogro_nome + '...';
+  // "A história de..." soava como um relato de vida qualquer — o texto
+  // normalmente conta um pedido de ajuda de verdade, não uma biografia
+  // (pedido em 2026-12-24)
+  if (c.sogro_nome) document.getElementById('sogroTitulo').textContent = 'Pedido de ajuda de ' + c.sogro_nome;
   document.getElementById('sogroHistoria').textContent = c.sogro_historia;
   // escolhida no admin entre as fotos já publicadas em assets/ (ver manifest_fotos.json)
   carregarFotoLocal('sogroFoto', c.sogro_foto_url, 'sogro_foto.jpg');

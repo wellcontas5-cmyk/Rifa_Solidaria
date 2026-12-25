@@ -1194,7 +1194,21 @@ function abrirModalPix(numeroReferencia) {
     leitor.readAsDataURL(arquivo);
   });
 
+  // "Enviar depois" fecha sem mandar o comprovante, mas o que já foi digitado
+  // (nome/telefone) precisa sobreviver a um fechar+reabrir — sem isso, quem
+  // preenche os dados e decide continuar mais tarde reabre a tela achando os
+  // campos em branco, como se nada tivesse sido salvo (bug encontrado em
+  // 2026-12-25: só a reserva inicial salvava nome/telefone vazios, e nada
+  // persistia o que o usuário digitava neste passo 2 até ele clicar em
+  // "Enviar comprovante" — fechar antes disso perdia tudo).
   document.getElementById('btnFecharDepois').addEventListener('click', function () {
+    var nome = document.getElementById('campoNomePix').value.trim();
+    var telefone = document.getElementById('campoTelefonePix').value.replace(/\D/g, '');
+    var ehWhatsapp = document.getElementById('campoEhWhatsappPix').checked;
+    estado.nomeComprador = nome;
+    estado.telefoneComprador = telefone;
+    estado.ehWhatsappComprador = ehWhatsapp;
+    registrarMeusNumeros(estado.numerosReservados, nome, telefone, ehWhatsapp);
     fecharModal();
     carregarGrade();
   });
@@ -1404,6 +1418,21 @@ function fecharModal() {
 // e "Enviar depois" (passo 2) já fazem — só que disponível o tempo todo,
 // não só no rodapé do modal.
 document.getElementById('btnFecharModalX').addEventListener('click', function () {
+  // Mesmo salvamento do "Enviar depois" (ver comentário lá) — o X precisa
+  // persistir nome/telefone já digitados no passo 2, senão fechar por aqui
+  // perde os dados do mesmo jeito que o bug de 2026-12-25 descrito acima.
+  // Só existe nesses campos no passo 2 — no passo 1 (reservar) eles nem
+  // estão no DOM ainda, por isso o guard de existência.
+  var campoNome = document.getElementById('campoNomePix');
+  if (campoNome) {
+    var nome = campoNome.value.trim();
+    var telefone = document.getElementById('campoTelefonePix').value.replace(/\D/g, '');
+    var ehWhatsapp = document.getElementById('campoEhWhatsappPix').checked;
+    estado.nomeComprador = nome;
+    estado.telefoneComprador = telefone;
+    estado.ehWhatsappComprador = ehWhatsapp;
+    registrarMeusNumeros(estado.numerosReservados, nome, telefone, ehWhatsapp);
+  }
   fecharModal();
   carregarGrade();
 });

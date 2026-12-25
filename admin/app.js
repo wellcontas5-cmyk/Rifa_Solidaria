@@ -947,6 +947,11 @@ var suportaGravacaoSorteio = !!(navigator.mediaDevices && navigator.mediaDevices
 if (!suportaGravacaoSorteio) {
   document.getElementById('infoElegiveis').textContent = 'Esse navegador não permite gravar a própria tela. Use um computador com Chrome ou Edge.';
   document.getElementById('btnCarregarElegiveis').disabled = true;
+  // sem isso, clicar em "Abrir janela de sorteio" (que não checa suporte,
+  // só o array de elegíveis) sobrescrevia essa mensagem clara pela genérica
+  // "clique em carregar números elegíveis antes" — relatado em 2026-12-24
+  // por um admin testando pelo celular, que ficou sem entender o motivo real.
+  document.getElementById('btnGravarSortear').disabled = true;
 }
 
 document.getElementById('btnCarregarElegiveis').addEventListener('click', async function () {

@@ -1038,7 +1038,10 @@ document.getElementById('btnBaixarVideoSorteio').addEventListener('click', funct
   if (!estadoSorteio.blobVideo) return;
   var a = document.createElement('a');
   a.href = URL.createObjectURL(estadoSorteio.blobVideo);
-  a.download = 'sorteio_numero_' + estadoSorteio.numeroSorteado + '.webm';
+  // Pedido em 2026-12-24: nome simples, sem o número sorteado — um download
+  // antigo na pasta Downloads do admin, com o número de outro sorteio
+  // embutido no nome, gerou confusão sobre qual arquivo era de qual sorteio.
+  a.download = 'gravacao_sorteio_rifa_solidaria.webm';
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
@@ -1145,26 +1148,56 @@ document.getElementById('btnEnviarVideoSorteio').addEventListener('click', async
   }
 });
 
-document.getElementById('btnDefinirVencedor').addEventListener('click', async function () {
+// Pedido em 2026-12-24: se o link do vídeo (e o resto) já salva sozinho
+// enquanto o admin digita, marcar o vencedor tem que seguir o mesmo padrão —
+// sem isso, o número/nome ficavam preenchidos (preview do sorteio ou digitação
+// manual) mas o "Marcar vencedor" continuava pendente de um clique + confirm()
+// separado, fácil de esquecer depois de já ter salvo o link do vídeo.
+var ultimoVencedorAutoSalvo = null; // evita re-salvar o mesmo número/nome a cada tecla
+async function salvarVencedor(automatico, btn) {
   var avisoEl = document.getElementById('avisoVencedor');
-  avisoEl.textContent = '';
   var numero = parseInt(document.getElementById('campoVencedorNumero').value, 10);
   var nomeExibicao = document.getElementById('campoVencedorNome').value.trim();
-  if (!numero) { avisoEl.style.color = '#fca5a5'; avisoEl.textContent = 'Digite o número sorteado.'; return; }
-  if (!confirm('Marcar o número ' + numero + ' como vencedor? Ele aparece destacado pra todo mundo na página pública.')) return;
+  if (!numero) {
+    if (!automatico) { avisoEl.style.color = '#fca5a5'; avisoEl.textContent = 'Digite o número sorteado.'; }
+    return;
+  }
+  if (automatico) {
+    var chave = numero + '|' + nomeExibicao;
+    if (chave === ultimoVencedorAutoSalvo) return;
+    ultimoVencedorAutoSalvo = chave;
+  } else if (!confirm('Marcar o número ' + numero + ' como vencedor? Ele aparece destacado pra todo mundo na página pública.')) {
+    return;
+  }
 
-  var btn = this;
-  await comSpinner(btn, 'Marcando…', async function () {
+  avisoEl.textContent = '';
+  var original = btn ? btn.innerHTML : null;
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Marcando…'; mostrarEsperaTela('Marcando vencedor…'); }
+  try {
     var r = await chamarGas({ acao: 'rifaAdminDefinirVencedor', numero: numero, nomeExibicao: nomeExibicao });
     if (!r.ok) {
       avisoEl.style.color = '#fca5a5';
       avisoEl.textContent = r.erro || 'Erro ao marcar o vencedor.';
+      if (automatico) ultimoVencedorAutoSalvo = null; // falhou — deixa tentar de novo no próximo input
     } else {
       avisoEl.style.color = '#22c55e';
-      avisoEl.textContent = 'Vencedor marcado! Já aparece na página pública em poucos segundos.';
+      avisoEl.textContent = automatico
+        ? 'Salvo automaticamente ✓'
+        : 'Vencedor marcado! Já aparece na página pública em poucos segundos.';
     }
-  });
-});
+  } catch (e) {
+    avisoEl.style.color = '#fca5a5';
+    avisoEl.textContent = 'Erro de conexão. Tente de novo.';
+    if (automatico) ultimoVencedorAutoSalvo = null;
+  } finally {
+    if (btn) { btn.disabled = false; btn.innerHTML = original; esconderEsperaTela(); }
+  }
+}
+
+document.getElementById('btnDefinirVencedor').addEventListener('click', function () { salvarVencedor(false, this); });
+var salvarVencedorAutomatico = debounce(function () { salvarVencedor(true); }, 1200);
+document.getElementById('campoVencedorNumero').addEventListener('input', salvarVencedorAutomatico);
+document.getElementById('campoVencedorNome').addEventListener('input', salvarVencedorAutomatico);
 
 document.getElementById('btnLimparVencedor').addEventListener('click', async function () {
   if (!confirm('Remover o destaque de vencedor da página pública?')) return;
@@ -1256,6 +1289,11 @@ async function salvarVideoSorteio(automatico, btn) {
       avisoEl.textContent = automatico
         ? 'Salvo automaticamente ✓'
         : 'Link salvo! O botão "Assistir ao sorteio" já aparece na página pública.';
+      // Pedido em 2026-12-24: se o link do vídeo já está sendo salvo, o número
+      // sorteado (se já preenchido no campo) tem que virar vencedor junto —
+      // sem isso o admin colava o link, via "salvo automaticamente", e só
+      // depois lembrava que faltava clicar em "Marcar vencedor" à parte.
+      salvarVencedor(true);
     }
   } catch (e) {
     avisoEl.style.color = '#fca5a5';

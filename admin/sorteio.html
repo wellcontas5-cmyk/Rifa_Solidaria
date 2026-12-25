@@ -418,6 +418,10 @@ function cancelarSorteioPorErro(motivo) {
   if (estado.streamAtual) {
     estado.streamAtual.getTracks().forEach(function (t) { t.stop(); });
   }
+  if (estado.micStreamAtual) {
+    estado.micStreamAtual.getTracks().forEach(function (t) { t.stop(); });
+    estado.micStreamAtual = null;
+  }
   estado.chunks = [];
   estado.numeroSorteado = null;
   estado.nomeSorteado = null;
@@ -454,20 +458,29 @@ btnConfirmar.addEventListener('click', async function () {
     var ctxSom = contextoAudio();
     if (ctxSom && ctxSom.state === 'suspended') { try { await ctxSom.resume(); } catch (eResume) { /* segue sem travar o sorteio */ } }
     var tracksGravadas = displayStream.getVideoTracks().slice();
-    if (destinoSom) tracksGravadas = tracksGravadas.concat(destinoSom.stream.getAudioTracks());
 
     // microfone é opcional (checkbox) e pedido só depois da tela já estar
     // sendo compartilhada — se a pessoa negar o microfone, o sorteio continua
     // normalmente só sem narração, em vez de cancelar tudo
+    var micStream = null;
     if (document.getElementById('campoNarrarMicrofone').checked) {
       try {
-        var micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        tracksGravadas = tracksGravadas.concat(micStream.getAudioTracks());
+        micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        // A voz é MISTURADA no mesmo destino dos tiques/música (`destinoSom`),
+        // nunca incluída como uma segunda track de áudio separada no stream
+        // gravado — corrigido em 2026-12-24 porque alguns navegadores só
+        // gravam UMA track de áudio por MediaStream passado ao MediaRecorder,
+        // e a narração estava silenciosamente perdida enquanto os tiques
+        // (adicionados primeiro) venciam essa disputa. Misturando tudo num só
+        // nó antes de gravar, a narração sempre entra no vídeo final.
+        if (ctxSom) ctxSom.createMediaStreamSource(micStream).connect(destinoSom);
+        estado.micStreamAtual = micStream;
       } catch (eMic) {
         avisoEl.style.color = '#f59e0b';
         avisoEl.textContent = 'Não foi possível acessar o microfone — gravando a tela com os sons do sorteio, mas sem narração.';
       }
     }
+    if (destinoSom) tracksGravadas = tracksGravadas.concat(destinoSom.stream.getAudioTracks());
 
     var stream = new MediaStream(tracksGravadas);
     estado.streamAtual = stream;
@@ -478,6 +491,11 @@ btnConfirmar.addEventListener('click', async function () {
     recorder.ondataavailable = function (e) { if (e.data && e.data.size > 0) estado.chunks.push(e.data); };
     recorder.onstop = function () {
       stream.getTracks().forEach(function (t) { t.stop(); });
+      // o microfone não entra em `stream` (vira só sinal misturado dentro do
+      // destinoSom) — precisa ser parado à parte, senão o ícone de microfone
+      // ativo do navegador fica ligado mesmo com a gravação já encerrada.
+      if (micStream) micStream.getTracks().forEach(function (t) { t.stop(); });
+      estado.micStreamAtual = null;
       window.removeEventListener('offline', aoFicarOffline);
       if (!estado.numeroSorteado) return;
       var blob = new Blob(estado.chunks, { type: 'video/webm' });

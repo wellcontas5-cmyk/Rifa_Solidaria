@@ -24,6 +24,38 @@ function escaparAtributo(v) {
   return (v || '').toString().replace(/&/g, '&amp;').replace(/"/g, '&quot;');
 }
 
+// alert()/confirm() nativos do navegador mostram a URL do site no título
+// ("wellcontas5-cmyk.github.io diz") — visualmente agressivo. Substituem por
+// um popup próprio, com o nome do painel, usando as mesmas cores do admin
+// (--card/--borda/--marca). Pedido em 2026-12-25.
+function popupProprio(mensagem, comCancelar) {
+  return new Promise(function (resolve) {
+    var overlay = document.createElement('div');
+    overlay.style.cssText = 'position:fixed; inset:0; background:rgba(5,8,15,0.8); display:flex; align-items:center; justify-content:center; z-index:9999; padding:16px;';
+    overlay.innerHTML =
+      '<div style="background:var(--card); border:1px solid var(--borda); border-radius:16px; padding:20px; max-width:380px; width:100%;">' +
+      '<h3 style="margin-top:0; color:var(--marca);">🛠️ Painel da Rifa</h3>' +
+      '<p style="white-space:pre-line; margin:0 0 18px; color:var(--texto);">' + escaparHtml(mensagem) + '</p>' +
+      '<div style="display:flex; gap:10px;">' +
+      (comCancelar ? '<button type="button" id="btnPopupNao" class="btn btn-secundario" style="flex:1;">Cancelar</button>' : '') +
+      '<button type="button" id="btnPopupSim" class="btn btn-primario" style="flex:1;">OK</button>' +
+      '</div></div>';
+    document.body.appendChild(overlay);
+    function fechar(v) {
+      document.body.removeChild(overlay);
+      resolve(v);
+    }
+    var btnSim = overlay.querySelector('#btnPopupSim');
+    btnSim.addEventListener('click', function () { fechar(true); });
+    btnSim.focus();
+    if (comCancelar) {
+      overlay.querySelector('#btnPopupNao').addEventListener('click', function () { fechar(false); });
+    }
+  });
+}
+function alertarApp(mensagem) { return popupProprio(mensagem, false); }
+function confirmarApp(mensagem) { return popupProprio(mensagem, true); }
+
 // mesma máscara (DD) DDDDD-DDDD do site público — ver formatarTelefone em src/app.js
 function formatarTelefone(v) {
   var d = (v || '').replace(/\D/g, '').slice(0, 11);
@@ -430,7 +462,7 @@ document.getElementById('btnPublicar').addEventListener('click', async function 
   var btn = this;
 
   if (estado.publicado) {
-    if (!confirm('Tirar a rifa do ar? Quem acessar o link vai ver uma tela de "fora do ar" até você publicar de novo. Nada é apagado — o rascunho e a última versão publicada continuam salvos. Essa ação pede o PIN.')) return;
+    if (!await confirmarApp('Tirar a rifa do ar? Quem acessar o link vai ver uma tela de "fora do ar" até você publicar de novo. Nada é apagado — o rascunho e a última versão publicada continuam salvos. Essa ação pede o PIN.')) return;
     var pinDespublicar = await pedirPin('Digite seu PIN atual pra tirar a rifa do ar:');
     if (!pinDespublicar) return;
     // atualizarStatusPublicacao() tem que rodar DEPOIS do comSpinner terminar
@@ -449,7 +481,7 @@ document.getElementById('btnPublicar').addEventListener('click', async function 
     });
     if (sucesso1) atualizarStatusPublicacao();
   } else {
-    if (!confirm('Publicar o conteúdo atual? Tudo que está salvo como rascunho agora (título, produto, Pix, história, etc.) vai aparecer pra quem acessar o link. Essa ação pede o PIN.')) return;
+    if (!await confirmarApp('Publicar o conteúdo atual? Tudo que está salvo como rascunho agora (título, produto, Pix, história, etc.) vai aparecer pra quem acessar o link. Essa ação pede o PIN.')) return;
     var pinPublicar = await pedirPin('Digite seu PIN atual pra publicar:');
     if (!pinPublicar) return;
     var sucesso2 = false;
@@ -601,7 +633,7 @@ document.getElementById('btnReiniciarCampanha').addEventListener('click', async 
   var pin = document.getElementById('reiniciarPin').value.trim();
 
   if (!pin) { avisoEl.style.color = '#fca5a5'; avisoEl.textContent = 'Digite seu PIN atual pra confirmar.'; return; }
-  if (!confirm(
+  if (!await confirmarApp(
     'ATENÇÃO: isso arquiva (não apaga) todos os números e vendas desta campanha, ' +
     'zera a grade com ' + quantidade + ' números disponíveis, limpa produto/Pix/história/vencedor ' +
     'e derruba o PIN pro inicial — você vai precisar trocar o PIN de novo no próximo acesso.\n\n' +
@@ -657,7 +689,7 @@ document.getElementById('btnApagarTudo').addEventListener('click', async functio
   var pin = document.getElementById('apagarPin').value.trim();
 
   if (!pin) { avisoEl.style.color = '#fca5a5'; avisoEl.textContent = 'Digite seu PIN atual pra confirmar.'; return; }
-  if (!confirm(
+  if (!await confirmarApp(
     'ATENÇÃO: isso APAGA DE VEZ todas as pastas de comprovantes e de backup JSON de TODAS ' +
     'as campanhas no Drive (vão pra lixeira), apaga o histórico de campanhas arquivadas e de ' +
     'sorteios na planilha, zera a grade com ' + quantidade + ' números, limpa todo o conteúdo e ' +
@@ -749,12 +781,12 @@ async function carregarCampanhasArquivadas() {
 }
 
 async function apagarCampanhaArquivada(nomeAbaArquivo, btn) {
-  if (!confirm('Apagar de vez a planilha e as pastas de comprovantes/backup dessa campanha arquivada? As outras campanhas e a atual não são afetadas. Isso não pode ser desfeito.')) return;
+  if (!await confirmarApp('Apagar de vez a planilha e as pastas de comprovantes/backup dessa campanha arquivada? As outras campanhas e a atual não são afetadas. Isso não pode ser desfeito.')) return;
   var pin = await pedirPin('Digite seu PIN atual pra confirmar:');
   if (!pin) return;
   await comSpinner(btn, 'Apagando…', async function () {
     var r = await chamarGas({ acao: 'rifaAdminApagarCampanhaArquivada', nomeAbaArquivo: nomeAbaArquivo, pin: pin });
-    if (!r.ok) { alert(r.erro || 'Erro ao apagar essa campanha.'); return; }
+    if (!r.ok) { await alertarApp(r.erro || 'Erro ao apagar essa campanha.'); return; }
     carregarCampanhasArquivadas();
   });
 }
@@ -861,21 +893,21 @@ async function carregarVendidos() {
 }
 
 async function reverterConfirmacao(numero, btn) {
-  if (!confirm('Reverter a confirmação do número ' + numero + '? Ele volta pra "aguardando confirmação" (o comprovante continua lá, não se perde nada) e deixa de contar como vendido.')) return;
+  if (!await confirmarApp('Reverter a confirmação do número ' + numero + '? Ele volta pra "aguardando confirmação" (o comprovante continua lá, não se perde nada) e deixa de contar como vendido.')) return;
   var pin = await pedirPin('Digite seu PIN atual pra confirmar:');
   if (!pin) return;
   await comSpinner(btn, 'Revertendo…', async function () {
     var r = await chamarGas({ acao: 'rifaAdminReverterConfirmacao', numero: numero, pin: pin });
-    if (!r.ok) { alert(r.erro || 'Erro ao reverter.'); return; }
+    if (!r.ok) { await alertarApp(r.erro || 'Erro ao reverter.'); return; }
     carregarTudo();
   }, true);
 }
 
 async function confirmarPagamento(numero, btn) {
-  if (!confirm('Confirmar pagamento do número ' + numero + '? Isso marca como vendido definitivamente.')) return;
+  if (!await confirmarApp('Confirmar pagamento do número ' + numero + '? Isso marca como vendido definitivamente.')) return;
   await comSpinner(btn, 'Confirmando…', async function () {
     var r = await chamarGas({ acao: 'rifaAdminConfirmarPagamento', numero: numero });
-    if (!r.ok) { alert(r.erro || 'Erro ao confirmar.'); return; }
+    if (!r.ok) { await alertarApp(r.erro || 'Erro ao confirmar.'); return; }
     carregarTudo();
   }, true);
 }
@@ -887,15 +919,15 @@ async function confirmarPagamento(numero, btn) {
 // reais de alguém, então não pode sair de um clique errado.
 async function cancelarReserva(numero, ehVendido, btn) {
   if (ehVendido) {
-    if (!confirm('Cancelar a VENDA CONFIRMADA do número ' + numero + '? Isso desfaz um pagamento já confirmado e libera o número pra qualquer pessoa. Essa ação pede o PIN.')) return;
+    if (!await confirmarApp('Cancelar a VENDA CONFIRMADA do número ' + numero + '? Isso desfaz um pagamento já confirmado e libera o número pra qualquer pessoa. Essa ação pede o PIN.')) return;
   } else {
-    if (!confirm('Cancelar a reserva do número ' + numero + '? Ele volta a ficar disponível pra qualquer pessoa. Essa ação pede o PIN.')) return;
+    if (!await confirmarApp('Cancelar a reserva do número ' + numero + '? Ele volta a ficar disponível pra qualquer pessoa. Essa ação pede o PIN.')) return;
   }
   var pin = await pedirPin('Digite seu PIN atual pra confirmar o cancelamento:');
   if (!pin) return;
   await comSpinner(btn, 'Cancelando…', async function () {
     var r = await chamarGas({ acao: 'rifaAdminCancelarReserva', numero: numero, pin: pin });
-    if (!r.ok) { alert(r.erro || 'Erro ao cancelar.'); return; }
+    if (!r.ok) { await alertarApp(r.erro || 'Erro ao cancelar.'); return; }
     carregarTudo();
   }, true);
 }
@@ -910,7 +942,7 @@ document.getElementById('btnAdicionarBloco').addEventListener('click', async fun
     avisoEl.textContent = 'Digite uma quantidade válida (entre 1 e 1000).';
     return;
   }
-  if (!confirm('Adicionar mais ' + quantidade + ' números à rifa? Essa ação não pode ser desfeita sozinha. Essa ação pede o PIN.')) return;
+  if (!await confirmarApp('Adicionar mais ' + quantidade + ' números à rifa? Essa ação não pode ser desfeita sozinha. Essa ação pede o PIN.')) return;
   var pin = await pedirPin('Digite seu PIN atual pra adicionar o bloco:');
   if (!pin) return;
 
@@ -953,7 +985,7 @@ document.getElementById('btnRemoverBloco').addEventListener('click', async funct
     avisoEl.textContent = 'Digite uma quantidade válida (entre 1 e 1000).';
     return;
   }
-  if (!confirm('Remover os últimos ' + quantidade + ' números da rifa? Só funciona se nenhum deles já tiver reserva/venda. Essa ação pede o PIN.')) return;
+  if (!await confirmarApp('Remover os últimos ' + quantidade + ' números da rifa? Só funciona se nenhum deles já tiver reserva/venda. Essa ação pede o PIN.')) return;
   var pin = await pedirPin('Digite seu PIN atual pra remover o bloco:');
   if (!pin) return;
 
@@ -1115,8 +1147,8 @@ document.getElementById('btnBaixarVideoSorteio').addEventListener('click', funct
 // descarta a gravação (teste ou ruim) sem baixar nem subir pro Drive — libera
 // o painel pra gravar de novo do zero. Não mexe em nada que já foi
 // efetivamente enviado/aplicado; só apaga o que ainda está só no navegador.
-document.getElementById('btnApagarVideoSorteio').addEventListener('click', function () {
-  if (!confirm('Apagar esta gravação? Ela não foi enviada e será descartada.')) return;
+document.getElementById('btnApagarVideoSorteio').addEventListener('click', async function () {
+  if (!await confirmarApp('Apagar esta gravação? Ela não foi enviada e será descartada.')) return;
   estadoSorteio.blobVideo = null;
   estadoSorteio.numeroSorteado = null;
   estadoSorteio.nomeSorteado = null;
@@ -1149,7 +1181,7 @@ document.getElementById('btnEnviarVideoSorteio').addEventListener('click', async
     avisoEl.textContent = 'Vídeo muito grande (~' + Math.round(estadoSorteio.blobVideo.size / 1024 / 1024) + ' MB). Grave um trecho mais curto e tente de novo.';
     return;
   }
-  if (!confirm('Marcar o número ' + estadoSorteio.numeroSorteado + ' como vencedor oficial e subir este vídeo? Isso já atualiza a página pública.')) return;
+  if (!await confirmarApp('Marcar o número ' + estadoSorteio.numeroSorteado + ' como vencedor oficial e subir este vídeo? Isso já atualiza a página pública.')) return;
 
   var btn = this;
   var textoOriginalBtn = btn.innerHTML;
@@ -1231,7 +1263,7 @@ async function salvarVencedor(automatico, btn) {
     var chave = numero + '|' + nomeExibicao;
     if (chave === ultimoVencedorAutoSalvo) return;
     ultimoVencedorAutoSalvo = chave;
-  } else if (!confirm('Marcar o número ' + numero + ' como vencedor? Ele aparece destacado pra todo mundo na página pública.')) {
+  } else if (!await confirmarApp('Marcar o número ' + numero + ' como vencedor? Ele aparece destacado pra todo mundo na página pública.')) {
     return;
   }
 
@@ -1265,7 +1297,7 @@ document.getElementById('campoVencedorNumero').addEventListener('input', salvarV
 document.getElementById('campoVencedorNome').addEventListener('input', salvarVencedorAutomatico);
 
 document.getElementById('btnLimparVencedor').addEventListener('click', async function () {
-  if (!confirm('Remover o destaque de vencedor da página pública?')) return;
+  if (!await confirmarApp('Remover o destaque de vencedor da página pública?')) return;
   var btn = this;
   var avisoEl = document.getElementById('avisoVencedor');
   await comSpinner(btn, 'Removendo…', async function () {
@@ -1316,7 +1348,7 @@ document.getElementById('btnSalvarMensagemVencedor').addEventListener('click', f
 document.getElementById('campoMensagemVencedor').addEventListener('input', debounce(function () { salvarMensagemVencedor(true); }, 1200));
 
 document.getElementById('btnLimparMensagemVencedor').addEventListener('click', async function () {
-  if (!confirm('Remover a mensagem de agradecimento personalizada?')) return;
+  if (!await confirmarApp('Remover a mensagem de agradecimento personalizada?')) return;
   var avisoEl = document.getElementById('avisoMensagemVencedor');
   await comSpinner(this, 'Removendo…', async function () {
     var r = await chamarGas({ acao: 'rifaAdminDefinirMensagemVencedor', mensagem: '' });
@@ -1374,7 +1406,7 @@ document.getElementById('campoVideoSorteioUrl').addEventListener('input', salvar
 document.getElementById('campoVideoSorteioDescricao').addEventListener('input', salvarVideoSorteioAutomatico);
 
 document.getElementById('btnLimparVideoSorteio').addEventListener('click', async function () {
-  if (!confirm('Remover o vídeo do sorteio? O botão "Assistir ao sorteio" deixa de aparecer na página pública.')) return;
+  if (!await confirmarApp('Remover o vídeo do sorteio? O botão "Assistir ao sorteio" deixa de aparecer na página pública.')) return;
   var avisoEl = document.getElementById('avisoVideoSorteio');
   await comSpinner(this, 'Removendo…', async function () {
     var r = await chamarGas({ acao: 'rifaAdminDefinirVideoSorteio', url: '' });

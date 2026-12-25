@@ -92,6 +92,40 @@ function escaparHtml(v) {
   return (v || '').toString().replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
+// alert()/confirm() nativos do navegador mostram a URL do site no título
+// ("wellcontas5-cmyk.github.io diz") — visualmente agressivo pra quem não
+// entende do que se trata. Estes dois substituem por um popup próprio, com
+// o nome da rifa, reaproveitando o visual dos modais (.overlay/.modal) que
+// já existem na página. Pedido em 2026-12-25.
+function popupProprio(mensagem, comCancelar) {
+  return new Promise(function (resolve) {
+    var overlay = document.createElement('div');
+    overlay.className = 'overlay visivel';
+    overlay.style.zIndex = '999';
+    overlay.innerHTML =
+      '<div class="modal" style="max-width:380px;">' +
+      '<h3>🎟️ Rifa Solidária</h3>' +
+      '<p style="white-space:pre-line; margin:0 0 18px; color:#c7cedd;">' + escaparHtml(mensagem) + '</p>' +
+      '<div style="display:flex; gap:10px;">' +
+      (comCancelar ? '<button type="button" id="btnPopupNao" class="btn btn-secundario" style="flex:1;">Cancelar</button>' : '') +
+      '<button type="button" id="btnPopupSim" class="btn btn-primario" style="flex:1;">OK</button>' +
+      '</div></div>';
+    document.body.appendChild(overlay);
+    function fechar(v) {
+      document.body.removeChild(overlay);
+      resolve(v);
+    }
+    var btnSim = overlay.querySelector('#btnPopupSim');
+    btnSim.addEventListener('click', function () { fechar(true); });
+    btnSim.focus();
+    if (comCancelar) {
+      overlay.querySelector('#btnPopupNao').addEventListener('click', function () { fechar(false); });
+    }
+  });
+}
+function alertarApp(mensagem) { return popupProprio(mensagem, false); }
+function confirmarApp(mensagem) { return popupProprio(mensagem, true); }
+
 // máscara (DD) DDDDD-DDDD (ou DDDD-DDDD pra fixo) aplicada no onInput do
 // campo de telefone — sempre a partir só dos dígitos, pra funcionar digitando
 // ou colando, com ou sem formatação prévia
@@ -120,7 +154,7 @@ function formatarDataHoraPublicacao(iso) {
 
 async function carregarConfig() {
   var r = await chamarGas({ acao: 'rifaGetConfig' });
-  if (!r.ok) { alert('Não foi possível carregar a rifa. Tente recarregar a página.'); return; }
+  if (!r.ok) { await alertarApp('Não foi possível carregar a rifa. Tente recarregar a página.'); return; }
   estado.config = r;
   // "fora do ar" cobre inclusive antes do primeiríssimo "Publicar" — sem
   // publicado = true o conteúdo (produto, Pix, história) vem todo vazio,
@@ -460,7 +494,7 @@ async function executarCancelamentoReserva(numero, silencioso) {
   await carregarGrade();
   renderizarBarra();
   if (!r.ok && !silencioso) {
-    alert(
+    await alertarApp(
       'Não foi possível cancelar o número ' + numero + '. ' +
       'Isso acontece quando a reserva já não é mais deste navegador (ex.: foi feita noutro aparelho) ' +
       'ou já passou da fase de reserva. O número continua como estava — fale com quem organiza a rifa se precisar de ajuda.'
@@ -989,7 +1023,7 @@ async function cancelarVariosNumeros(numeros, btn) {
   var pergunta = numeros.length === 1
     ? 'Cancelar a reserva do número ' + numeros[0] + ' e deixá-lo livre pra escolher outro?'
     : 'Cancelar a reserva dos números ' + numeros.join(', ') + ' e deixá-los livres pra escolher outros?';
-  if (!confirm(pergunta)) return;
+  if (!await confirmarApp(pergunta)) return;
 
   if (btn) {
     btn.disabled = true;
@@ -1013,7 +1047,7 @@ async function cancelarVariosNumeros(numeros, btn) {
   var resultados = await Promise.all(numeros.map(function (n) { return executarCancelamentoReserva(n, true); }));
   var falharam = numeros.filter(function (n, i) { return !resultados[i]; });
   if (falharam.length) {
-    alert(
+    await alertarApp(
       (falharam.length === 1
         ? 'Não foi possível cancelar o número ' + falharam[0] + '. '
         : 'Não foi possível cancelar o(s) número(s) ' + falharam.join(', ') + '. ') +

@@ -616,16 +616,19 @@ function abrirModalDados() {
   var valor = (c && c.valor_numero) || 15;
   var minutos = (c && c.tempo_reserva_minutos) || 30;
 
-  // Total aqui já soma o que este navegador tiver pendente de ANTES (outro
-  // lote, reservado minutos/horas atrás) com o que está sendo reservado
-  // agora — sem isso o primeiro card de confirmação mostrava só o valor da
-  // seleção atual (ex.: R$15 de 1 número novo), escondendo que o total real
-  // ia ficar maior por já existir reserva pendente (pedido em 2026-12-24,
-  // depois do card de pagamento somar certo mas este aqui, um passo antes,
-  // continuar mostrando só a seleção isolada).
-  var qtdPendente = numerosPendentesDoNavegador().length;
+  // Total e lista aqui já somam/juntam o que este navegador tiver pendente de
+  // ANTES (outro lote, reservado minutos/horas atrás) com o que está sendo
+  // reservado agora — sem isso o primeiro card de confirmação mostrava só o
+  // número e o valor da seleção atual (ex.: "número 35" / R$15 de 1 número
+  // novo), escondendo que o total real ia ficar maior e que o número novo ia
+  // se juntar a uma reserva pendente já existente (pedido em 2026-12-24,
+  // ajustado em 2026-12-25 depois do usuário notar que o título continuava
+  // listando só o recém-clicado mesmo com o valor somado certo).
+  var pendentes = numerosPendentesDoNavegador();
+  var qtdPendente = pendentes.length;
   var qtdNovos = estado.selecionados.length;
   var total = (qtdPendente + qtdNovos) * valor;
+  var todosOsNumeros = pendentes.concat(estado.selecionados).sort(function (a, b) { return a - b; });
 
   // passo 1 não pede mais nome/telefone — só confirma a reserva. Isso existe
   // pra travar o número na hora mesmo que a pessoa esteja com pressa e não
@@ -633,7 +636,7 @@ function abrirModalDados() {
   // depois, a qualquer momento dentro da janela de reserva, clicando de novo
   // no mesmo número (que passa a aparecer verde pra ela, "Seu número")
   document.getElementById('modalConteudo').innerHTML =
-    '<h3>Reservar número(s) ' + estado.selecionados.join(', ') + '</h3>' +
+    '<h3>Reservar número(s) ' + todosOsNumeros.join(', ') + '</h3>' +
     (qtdPendente > 0
       ? '<p>Total com esse(s) + o que já está reservado: <b>' + formatarMoeda(total) + '</b></p>'
       : '<p>Total: <b>' + formatarMoeda(total) + '</b></p>') +

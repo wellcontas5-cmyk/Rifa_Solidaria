@@ -736,8 +736,9 @@ function abrirModalDados() {
       : '<p>Total: <b>' + formatarMoeda(total) + '</b></p>') +
     '<div class="erro-msg" id="erroModal"></div>' +
     '<div class="aviso">Fica travado só pra você por ' + minutos + ' min — depois volta a ficar ' +
-    'livre se não enviar o comprovante. Pra preencher os dados e enviar o comprovante, toque em ' +
-    '"Continuar" na barra abaixo quando quiser (o número fica verde pra você).</div>' +
+    'livre se não enviar o comprovante. Toque em "Pagar agora" pra preencher os dados e enviar ' +
+    'o comprovante já, ou em "Reservar e preencher depois" pra fazer isso mais tarde, tocando em ' +
+    '"Continuar" na barra flutuante quando quiser (o número fica verde pra você).</div>' +
     '<div style="margin-top:16px; display:flex; flex-wrap:wrap; gap:10px; justify-content:flex-end;">' +
     '<button class="btn btn-secundario" id="btnCancelarModal">Cancelar</button>' +
     '<button class="btn btn-secundario" id="btnReservarDepois">Reservar e preencher depois</button>' +
